@@ -1,0 +1,360 @@
+<UserControl x:Class="Yuyi.App.Views.SubtitlePage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FontFamily="Microsoft YaHei UI"
+             Foreground="{StaticResource TextPrimaryBrush}"
+             Background="Transparent">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="32,26,32,34">
+            <Grid Margin="0,0,0,22">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="实时字幕" FontSize="30" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" />
+                    <TextBlock x:Name="HeaderDetail" Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
+                               Text="只采集你选定的窗口进程；不混入其他语音软件。" />
+                </StackPanel>
+                <Border Grid.Column="1" VerticalAlignment="Top" Background="{StaticResource SurfaceBrush}"
+                        BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="1" CornerRadius="14" Padding="13,8">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse x:Name="HeaderDot" Width="8" Height="8" Fill="{StaticResource TextMutedBrush}"
+                                 VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBlock x:Name="HeaderStatus" Text="待命" FontSize="12" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextSecondaryBrush}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <Border Margin="0,0,0,16" Background="#0E192B" BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="1" CornerRadius="14" Padding="16,12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,16,0">
+                        <TextBlock Text="启用语译字幕" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                        <TextBlock x:Name="SubtitleEnabledHint" Margin="0,4,0,0" FontSize="11.5"
+                                   Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" LineHeight="19"
+                                   Text="打开后浮窗会立即出现（同时要打开“显示字幕浮窗”）；关闭后停止字幕监听并隐藏字幕浮窗。左侧三个字幕页面仍保留，语音转译模块不受影响。" />
+                    </StackPanel>
+                    <CheckBox x:Name="SubtitleEnabledToggle" Grid.Column="1" VerticalAlignment="Center"
+                              Style="{StaticResource ToggleCheckBoxStyle}"
+                              Checked="SubtitleEnabledToggle_Changed" Unchecked="SubtitleEnabledToggle_Changed" />
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}" Margin="0,0,0,16" Padding="18,14">
+                <StackPanel>
+                    <TextBlock Text="断句与响应速度" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                    <TextBlock Margin="0,5,0,0" Style="{StaticResource CaptionStyle}" Foreground="{StaticResource TextMutedBrush}"
+                               Text="调短会让原文更早出现，但可能把一句话切碎或减少识别上下文。只影响实时字幕，不影响语音转译；正在监听时修改，需要停止后重新开始监听才生效。" />
+                    <Grid Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="18" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <Grid>
+                                <TextBlock Text="静音等待（毫秒）" Style="{StaticResource FieldLabelStyle}" />
+                                <TextBlock x:Name="EndSilenceValue" HorizontalAlignment="Right" FontSize="12"
+                                           Foreground="{StaticResource AccentBrush}" />
+                            </Grid>
+                            <Slider x:Name="EndSilenceSlider" Minimum="250" Maximum="1600" TickFrequency="50" IsSnapToTickEnabled="True"
+                                    ValueChanged="SegmentSlider_ValueChanged" />
+                            <TextBlock Margin="0,4,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"
+                                       Text="默认 550 ms。越大越容易等到完整停顿，越小越早切句。" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <Grid>
+                                <TextBlock Text="最长片段（秒）" Style="{StaticResource FieldLabelStyle}" />
+                                <TextBlock x:Name="MaxSegmentValue" HorizontalAlignment="Right" FontSize="12"
+                                           Foreground="{StaticResource AccentBrush}" />
+                            </Grid>
+                            <Slider x:Name="MaxSegmentSlider" Minimum="4" Maximum="30" TickFrequency="1" IsSnapToTickEnabled="True"
+                                    ValueChanged="SegmentSlider_ValueChanged" />
+                            <TextBlock Margin="0,4,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"
+                                       Text="默认 12 秒。仅在连续说话时强制切段；不建议一次调得太短。" />
+                        </StackPanel>
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <Button Content="恢复断句默认" Style="{StaticResource SmallButtonStyle}" Click="ResetSegmentDefaults_Click" />
+                        <TextBlock x:Name="SegmentMessage" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="11"
+                                   Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"
+                                   Text="修改会自动保存。" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                    <TextBlock Text="声源" Style="{StaticResource SectionTitleStyle}" />
+                            <TextBlock Margin="0,5,0,0" Style="{StaticResource CaptionStyle}"
+                               Text="选择一个正在运行的窗口。采集范围是该程序及其子进程，Discord、QQ、KOOK 等独立语音软件不在其中。" />
+                        </StackPanel>
+                        <Button x:Name="RefreshButton" Grid.Column="1" Content="刷新窗口" Style="{StaticResource SmallButtonStyle}"
+                                Margin="12,2,0,0" VerticalAlignment="Top" Click="RefreshButton_Click" />
+                        <Button x:Name="CaptureButton" Grid.Column="2" Content="开始监听" Style="{StaticResource PrimaryButtonStyle}"
+                                Width="146" Margin="10,0,0,0" VerticalAlignment="Top" Click="CaptureButton_Click" />
+                    </Grid>
+                    <ComboBox x:Name="SourceCombo" Margin="0,15,0,0" DisplayMemberPath="DisplayLabel"
+                              DropDownOpened="SourceCombo_DropDownOpened"
+                              DropDownClosed="SourceCombo_DropDownClosed"
+                              SelectionChanged="SourceCombo_SelectionChanged" />
+                    <CheckBox x:Name="ShowAllProcessesCheck" Margin="0,8,0,0" FontSize="11.5"
+                              Foreground="{StaticResource TextSecondaryBrush}"
+                              ToolTip="列表只显示顶层窗口。勾选后会额外列出当前 Windows 会话中的其他进程（含无窗口、最小化或 UWP 的后台进程），按 PID 选择。"
+                              Content="显示后台/无窗口进程（高级；上方列表找不到时使用）"
+                              Checked="ShowAllProcessesCheck_Changed" Unchecked="ShowAllProcessesCheck_Changed" />
+                    <Grid Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Ellipse x:Name="PipelineDot" Width="7" Height="7" Fill="{StaticResource TextMutedBrush}"
+                                 VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBlock x:Name="PipelineStatusText" Grid.Column="1" Text="选择窗口后点击“开始监听”。"
+                                   FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                    </Grid>
+                    <TextBlock x:Name="SourceHelp" Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
+                               Foreground="{StaticResource TextMutedBrush}" />
+                    <Border x:Name="ConfigWarning" Visibility="Collapsed" Margin="0,13,0,0" Padding="12,9"
+                            Background="{StaticResource WarningSoftBrush}" BorderBrush="#5C4526" BorderThickness="1" CornerRadius="10">
+                        <TextBlock x:Name="ConfigWarningText" Foreground="{StaticResource WarningBrush}" FontSize="12" TextWrapping="Wrap" />
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <Grid Margin="0,16,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="286" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                    <Border Style="{StaticResource CardStyle}" Padding="0">
+                        <StackPanel>
+                            <Grid Margin="22,19,22,0">
+                                <TextBlock Text="当前字幕" Style="{StaticResource SectionTitleStyle}" />
+                                <TextBlock x:Name="LatestMeta" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                           FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                            </Grid>
+                            <Border Margin="22,15,22,22" Padding="21,18" CornerRadius="14" MinHeight="166"
+                                    Background="#0A1323" BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="1">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="LatestOriginalText" Visibility="Collapsed" FontFamily="Segoe UI"
+                                               FontSize="16" Foreground="#A9CBF3" TextWrapping="Wrap" LineHeight="24" />
+                                    <TextBlock x:Name="LatestTranslationText" Margin="0,6,0,0" FontSize="26" FontWeight="SemiBold"
+                                               Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" LineHeight="38"
+                               Text="等待窗口里的英语语音…" />
+                                    <TextBlock x:Name="LatestErrorText" Visibility="Collapsed" Margin="0,8,0,0"
+                                               FontSize="12" Foreground="{StaticResource DangerBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CardStyle}" Padding="0" Margin="0,16,0,0">
+                        <StackPanel>
+                            <Grid Margin="22,19,20,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="最近字幕" Style="{StaticResource SectionTitleStyle}" />
+                                    <Border Background="{StaticResource SurfaceRaisedBrush}" CornerRadius="9" Padding="8,2" Margin="10,1,0,0" VerticalAlignment="Center">
+                                        <TextBlock x:Name="HistoryCount" Text="0" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" />
+                                    </Border>
+                                </StackPanel>
+                                <Button Content="清空" Style="{StaticResource GhostButtonStyle}" FontSize="12" Padding="10,5"
+                                        HorizontalAlignment="Right" Click="ClearHistoryButton_Click" />
+                            </Grid>
+                            <TextBlock x:Name="EmptyHistory" Margin="22,14,22,22" Style="{StaticResource CaptionStyle}"
+                               Text="还没有字幕记录。开始监听后，当窗口里的语音停顿，这里会出现英文原文和中文翻译。" />
+                            <ScrollViewer x:Name="HistoryScroll" MaxHeight="340" Margin="22,13,12,18" VerticalScrollBarVisibility="Auto">
+                                <ItemsControl x:Name="HistoryList">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="#0C1526" BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="1"
+                                                    CornerRadius="12" Padding="14,11" Margin="0,0,8,9">
+                                                <StackPanel>
+                                                    <Grid>
+                                                        <TextBlock Text="{Binding TimeLabel}" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                                                        <TextBlock Text="{Binding MetaLabel}" HorizontalAlignment="Right" FontSize="10"
+                                                                   Foreground="{StaticResource TextMutedBrush}" />
+                                                    </Grid>
+                                                    <TextBlock Text="{Binding Original}" Margin="0,6,0,0" FontFamily="Segoe UI" FontSize="13"
+                                                               Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" LineHeight="20" />
+                                                    <TextBlock Text="{Binding TranslationDisplay}" Margin="0,4,0,0" FontSize="17" FontWeight="SemiBold"
+                                                               Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" LineHeight="26" />
+                                                    <TextBlock Text="{Binding ErrorText}" Margin="0,4,0,0" FontSize="11"
+                                                               Foreground="{StaticResource DangerBrush}" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1">
+                    <Border Style="{StaticResource CardStyle}" Padding="20">
+                        <StackPanel>
+                            <TextBlock Text="字幕浮窗" Style="{StaticResource SectionTitleStyle}" />
+                            <TextBlock Margin="0,5,0,0" Style="{StaticResource CaptionStyle}"
+                               Text="置顶、无边框、鼠标可穿透，不会抢走窗口按键和焦点。" />
+                            <Grid Margin="0,15,0,0">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="显示字幕浮窗" FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" />
+                                    <TextBlock Text="打开后立即显示，不需要先开始监听" Margin="0,3,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                                </StackPanel>
+                                <CheckBox x:Name="OverlayEnabledToggle" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                          Style="{StaticResource ToggleCheckBoxStyle}" Click="OverlayToggle_Click" />
+                            </Grid>
+                            <Border Height="1" Background="{StaticResource BorderSoftBrush}" Margin="0,14,0,13" />
+                            <Grid>
+                                <TextBlock Text="同时显示英文原文" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                <CheckBox x:Name="ShowOriginalToggle" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                          Style="{StaticResource ToggleCheckBoxStyle}" Click="OverlayToggle_Click" />
+                            </Grid>
+                            <Grid Margin="0,14,0,0">
+                                <StackPanel Margin="0,0,10,0">
+                    <TextBlock Text="锁定浮窗（窗口内鼠标穿透）" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                                    <TextBlock Text="默认开启；解锁后才能抓住顶部“拖动”把手" Margin="0,3,0,0" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <CheckBox x:Name="OverlayLockedToggle" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                          Style="{StaticResource ToggleCheckBoxStyle}" Click="OverlayToggle_Click" />
+                            </Grid>
+                            <Grid Margin="0,14,0,0">
+                                <TextBlock Text="原文字号" Style="{StaticResource FieldLabelStyle}" />
+                                <TextBlock x:Name="OriginalFontSizeValue" HorizontalAlignment="Right" Margin="0,0,0,6" FontSize="12"
+                                           Foreground="{StaticResource AccentBrush}" />
+                            </Grid>
+                            <Slider x:Name="OriginalFontSizeSlider" Minimum="12" Maximum="48" TickFrequency="1" IsSnapToTickEnabled="True"
+                                    ValueChanged="OverlaySlider_ValueChanged" />
+                            <Grid Margin="0,16,0,0">
+                                <TextBlock Text="译文字号" Style="{StaticResource FieldLabelStyle}" />
+                                <TextBlock x:Name="FontSizeValue" HorizontalAlignment="Right" Margin="0,0,0,6" FontSize="12"
+                                           Foreground="{StaticResource AccentBrush}" />
+                            </Grid>
+                            <Slider x:Name="FontSizeSlider" Minimum="18" Maximum="52" TickFrequency="1" IsSnapToTickEnabled="True"
+                                    ValueChanged="OverlaySlider_ValueChanged" />
+                            <Grid Margin="0,16,0,0">
+                                <TextBlock Text="语音转译原文字号" Style="{StaticResource FieldLabelStyle}" />
+                                <TextBlock x:Name="VoiceTranscriptFontSizeValue" HorizontalAlignment="Right" Margin="0,0,0,6" FontSize="12"
+                                           Foreground="{StaticResource AccentBrush}" />
+                            </Grid>
+                            <Slider x:Name="VoiceTranscriptFontSizeSlider" Minimum="10" Maximum="44" TickFrequency="1" IsSnapToTickEnabled="True"
+                                    ValueChanged="OverlaySlider_ValueChanged" />
+                            <TextBlock Margin="0,5,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"
+                                       Text="只影响浮窗顶部“我刚刚说了什么”那一行；“等待说话…”也使用这个字号。" />
+                            <Grid Margin="0,14,0,0">
+                                <TextBlock Text="显示上文句数（当前译文另加）" Style="{StaticResource FieldLabelStyle}" />
+                                <TextBlock x:Name="RecentLinesValue" HorizontalAlignment="Right" Margin="0,0,0,6" FontSize="12"
+                                           Foreground="{StaticResource AccentBrush}" />
+                            </Grid>
+                            <Slider x:Name="RecentLinesSlider" Minimum="1" Maximum="8" TickFrequency="1" IsSnapToTickEnabled="True"
+                                    ValueChanged="OverlaySlider_ValueChanged" />
+                            <TextBlock Margin="0,5,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"
+                                       Text="像阅读一段文章那样，把最近 N 句已完成译文直接连成一段（统一使用译文字号/颜色），当前译文接在段落末尾，旧句自然滚出；原文单独显示当前句。" />
+                            <Grid Margin="0,12,0,0">
+                                <TextBlock Text="背景不透明度" Style="{StaticResource FieldLabelStyle}" />
+                                <TextBlock x:Name="OpacityValue" HorizontalAlignment="Right" Margin="0,0,0,6" FontSize="12"
+                                           Foreground="{StaticResource AccentBrush}" />
+                            </Grid>
+                            <Slider x:Name="OpacitySlider" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                                    ValueChanged="OverlaySlider_ValueChanged" />
+                            <TextBlock Margin="0,5,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"
+                                       Text="拉到 0% 时背景和边框完全透明，只保留文字（可配合原文/译文颜色调整可读性）。" />
+                            <Border Height="1" Background="{StaticResource BorderSoftBrush}" Margin="0,14,0,12" />
+                            <TextBlock Text="外观颜色（点“选色”打开拾色器，或直接输入 #RRGGBB）" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" />
+                            <Grid Margin="0,10,0,0">
+                                <TextBlock Text="原文颜色" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Border x:Name="OriginalColorSwatch" Width="24" Height="24" CornerRadius="6" BorderThickness="1" BorderBrush="#66FFFFFF"
+                                            Background="#BDD5F5" Margin="0,0,6,0" />
+                                    <Button Content="选色" Style="{StaticResource SecondaryButtonStyle}" Padding="8,3" FontSize="11"
+                                            Margin="0,0,6,0" Click="PickOriginalColor_Click" />
+                                    <TextBox x:Name="OriginalColorBox" Width="82" MaxLength="7" FontFamily="Consolas" Padding="5,3" />
+                                </StackPanel>
+                            </Grid>
+                            <Grid Margin="0,8,0,0">
+                                <TextBlock Text="译文颜色" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Border x:Name="TranslatedColorSwatch" Width="24" Height="24" CornerRadius="6" BorderThickness="1" BorderBrush="#66FFFFFF"
+                                            Background="#FFFFFF" Margin="0,0,6,0" />
+                                    <Button Content="选色" Style="{StaticResource SecondaryButtonStyle}" Padding="8,3" FontSize="11"
+                                            Margin="0,0,6,0" Click="PickTranslatedColor_Click" />
+                                    <TextBox x:Name="TranslatedColorBox" Width="82" MaxLength="7" FontFamily="Consolas" Padding="5,3" />
+                                </StackPanel>
+                            </Grid>
+                            <Grid Margin="0,8,0,0">
+                                <TextBlock Text="当前译文颜色" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Border x:Name="CurrentTranslatedColorSwatch" Width="24" Height="24" CornerRadius="6" BorderThickness="1" BorderBrush="#66FFFFFF"
+                                            Background="#FF66FF" Margin="0,0,6,0" />
+                                    <Button Content="选色" Style="{StaticResource SecondaryButtonStyle}" Padding="8,3" FontSize="11"
+                                            Margin="0,0,6,0" Click="PickCurrentTranslatedColor_Click" />
+                                    <TextBox x:Name="CurrentTranslatedColorBox" Width="82" MaxLength="7" FontFamily="Consolas" Padding="5,3" />
+                                </StackPanel>
+                            </Grid>
+                            <CheckBox x:Name="CurrentColorAutoCheck" Margin="0,7,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}"
+                                      Content="当前译文颜色自动跟随：按 LCT 规则由译文颜色变亮/变暗（改完颜色点“应用颜色”）"
+                                      Checked="CurrentColorAutoCheck_Changed" Unchecked="CurrentColorAutoCheck_Changed" />
+                            <Grid Margin="0,8,0,0">
+                                <TextBlock Text="背景颜色" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Border x:Name="BackgroundColorSwatch" Width="24" Height="24" CornerRadius="6" BorderThickness="1" BorderBrush="#66FFFFFF"
+                                            Background="#0A101D" Margin="0,0,6,0" />
+                                    <Button Content="选色" Style="{StaticResource SecondaryButtonStyle}" Padding="8,3" FontSize="11"
+                                            Margin="0,0,6,0" Click="PickBackgroundColor_Click" />
+                                    <TextBox x:Name="BackgroundColorBox" Width="82" MaxLength="7" FontFamily="Consolas" Padding="5,3" />
+                                </StackPanel>
+                            </Grid>
+                            <Grid Margin="0,8,0,0">
+                                <TextBlock Text="语音转译原文颜色" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                    <Border x:Name="VoiceTranscriptColorSwatch" Width="24" Height="24" CornerRadius="6" BorderThickness="1" BorderBrush="#66FFFFFF"
+                                            Background="#BDD5F5" Margin="0,0,6,0" />
+                                    <Button Content="选色" Style="{StaticResource SecondaryButtonStyle}" Padding="8,3" FontSize="11"
+                                            Margin="0,0,6,0" Click="PickVoiceTranscriptColor_Click" />
+                                    <TextBox x:Name="VoiceTranscriptColorBox" Width="82" MaxLength="7" FontFamily="Consolas" Padding="5,3" />
+                                </StackPanel>
+                            </Grid>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <Button x:Name="ApplyOverlayColorsButton" Content="应用颜色" Style="{StaticResource SecondaryButtonStyle}" Click="ApplyOverlayColors_Click" />
+                                <Button x:Name="ResetOverlayColorsButton" Content="恢复默认" Style="{StaticResource SecondaryButtonStyle}" Margin="8,0,0,0" Click="ResetOverlayColors_Click" />
+                                <TextBlock x:Name="OverlayColorMessage" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="11"
+                                           Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <TextBlock Margin="0,13,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"
+                                       Text="浮窗由“启用语译字幕”和“显示字幕浮窗”控制：两者打开后立即出现；停止监听不会隐藏，等待状态也会保留。要隐藏请关闭“显示字幕浮窗”或关闭字幕功能。默认锁定并整块鼠标穿透；解锁后可按住浮窗拖动，再锁上。浮窗与网页字幕独立，不录制屏幕，也不读取窗口内容。" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource CardStyle}" Padding="20" Margin="0,16,0,0">
+                        <StackPanel>
+                            <TextBlock Text="隔离边界" Style="{StaticResource SectionTitleStyle}" />
+                            <TextBlock Margin="0,10,0,0" Style="{StaticResource CaptionStyle}" Text="✓  独立语音软件的声音不会混入字幕。" />
+                            <TextBlock Margin="0,7,0,0" Style="{StaticResource CaptionStyle}"
+                                       Text="•  代价：语音软件中的朋友聊天也不会被翻译。" />
+                            <TextBlock Margin="0,7,0,0" Style="{StaticResource CaptionStyle}"
+                               Text="•  窗口里的语音、音乐、音效和人物对白可能混在一起；程序无法只挑出对白，会用断句与过滤减轻误识别。" />
+                            <TextBlock Margin="0,7,0,0" Style="{StaticResource CaptionStyle}"
+                                       Text="•  按整句出字幕：说完一句并停顿后才会识别、翻译，通常还要再过 1–3 秒。" />
+                            <TextBlock Margin="0,7,0,0" Style="{StaticResource CaptionStyle}"
+                               Text="•  不读取窗口内存、不注入、不录屏。按进程采集需要 64 位 Windows 11（build 20348+）。" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

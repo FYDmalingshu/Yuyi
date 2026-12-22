@@ -1,0 +1,180 @@
+<UserControl x:Class="Yuyi.App.Modules.Voice.Views.VoiceEnginesPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FontFamily="Microsoft YaHei UI" Foreground="{StaticResource TextPrimaryBrush}" Background="Transparent">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="32,26,32,34">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="识别与翻译" FontSize="30" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" />
+                    <TextBlock Margin="0,7,0,0" Style="{StaticResource CaptionStyle}" MaxWidth="690" HorizontalAlignment="Left"
+                               Text="语音转译模块自己使用这里的识别、翻译和密钥，与语译的字幕配置互不影响。保存后，下一句喊话就会使用新配置。" />
+                </StackPanel>
+            <Button Grid.Column="1" Content="从语译导入 API 引擎和密钥" Style="{StaticResource SecondaryButtonStyle}"
+                        VerticalAlignment="Top" Click="ImportButton_Click" />
+            </Grid>
+
+            <Border x:Name="MessageCard" Visibility="Collapsed" Margin="0,18,0,0" Padding="14,11" CornerRadius="11" BorderThickness="1">
+                <TextBlock x:Name="MessageText" FontSize="12" TextWrapping="Wrap" LineHeight="20" />
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}" Margin="0,20,0,0" Padding="20">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="你说的语言" Style="{StaticResource FieldLabelStyle}" />
+                        <ComboBox x:Name="InputLanguageCombo" SelectionChanged="LanguageCombo_SelectionChanged" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="想让队友听到的语言" Style="{StaticResource FieldLabelStyle}" />
+                        <ComboBox x:Name="OutputLanguageCombo" SelectionChanged="LanguageCombo_SelectionChanged" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0" Padding="22,20">
+                <StackPanel>
+                    <TextBlock Text="语音识别" Style="{StaticResource SectionTitleStyle}" />
+                    <TextBlock x:Name="SttSummaryText" Margin="0,6,0,0" Style="{StaticResource CaptionStyle}" />
+                    <ComboBox x:Name="SttCombo" Margin="0,14,0,0" DisplayMemberPath="DisplayName" SelectionChanged="SttCombo_SelectionChanged" />
+                    <Border x:Name="SttLocalNotice" Visibility="Collapsed" Margin="0,13,0,0" Padding="12,9" CornerRadius="10" Background="{StaticResource WarningSoftBrush}" BorderThickness="1" BorderBrush="#5C4526">
+                        <TextBlock x:Name="SttLocalNoticeText" Foreground="{StaticResource WarningBrush}" FontSize="12" TextWrapping="Wrap"
+                                   Text="请选择本机已安装的 Whisper 模型。语音转译模块单独保存模型选择，不会改变语译字幕的模型。" />
+                    </Border>
+                    <StackPanel x:Name="SttLocalModelPanel" Visibility="Collapsed" Margin="0,14,0,0">
+                        <TextBlock Text="语音转译使用的 Whisper 模型" Style="{StaticResource FieldLabelStyle}" />
+                        <ComboBox x:Name="SttLocalModelCombo" DisplayMemberPath="DisplayName"
+                                  SelectionChanged="SttLocalModelCombo_SelectionChanged" />
+                        <TextBlock x:Name="SttLocalModelHint" Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
+                                   Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel x:Name="SttFieldsPanel">
+                        <StackPanel x:Name="SttEndpointPanel" Margin="0,14,0,0">
+                            <TextBlock Text="接口地址（完整 URL）" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBox x:Name="SttEndpointBox" TextChanged="SttField_Changed" />
+                        </StackPanel>
+                        <Grid Margin="0,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel x:Name="SttApiKeyPanel">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="SttApiKeyLabel" Text="API Key" Style="{StaticResource FieldLabelStyle}" />
+                                    <Button x:Name="GetSttApiKeyButton" Grid.Column="1" Content="获取 API Key（官网）" HorizontalAlignment="Right"
+                                            Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="8,3"
+                                            Click="GetSttApiKeyButton_Click" Visibility="Collapsed" />
+                                </Grid>
+                                <PasswordBox x:Name="SttApiKeyBox" PasswordChanged="SttApiKeyBox_PasswordChanged" />
+                            </StackPanel>
+                            <StackPanel x:Name="SttModelPanel" Grid.Column="2">
+                                <TextBlock Text="模型名称" Style="{StaticResource FieldLabelStyle}" />
+                                <TextBox x:Name="SttModelBox" TextChanged="SttField_Changed" />
+                            </StackPanel>
+                        </Grid>
+                        <StackPanel x:Name="SttProxyPanel" Margin="0,14,0,0">
+                            <TextBlock Text="代理地址（可选）" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBox x:Name="SttProxyBox" TextChanged="SttField_Changed" />
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0" Padding="22,20">
+                <StackPanel>
+                    <TextBlock Text="翻译引擎" Style="{StaticResource SectionTitleStyle}" />
+                    <TextBlock x:Name="TranslationSummaryText" Margin="0,6,0,0" Style="{StaticResource CaptionStyle}" />
+                    <Border x:Name="TranslationRiskNotice" Visibility="Collapsed" Margin="0,11,0,0" Padding="12,9"
+                            CornerRadius="10" Background="{StaticResource WarningSoftBrush}" BorderThickness="1" BorderBrush="#5C4526">
+                        <TextBlock x:Name="TranslationRiskText" Foreground="{StaticResource WarningBrush}" FontSize="12" TextWrapping="Wrap" LineHeight="20" />
+                    </Border>
+                    <ComboBox x:Name="TranslationCombo" Margin="0,14,0,0" DisplayMemberPath="DisplayName" SelectionChanged="TranslationCombo_SelectionChanged" />
+                    <Border x:Name="TranslationLocalNotice" Visibility="Collapsed" Margin="0,13,0,0" Padding="12,9" CornerRadius="10" Background="{StaticResource WarningSoftBrush}" BorderThickness="1" BorderBrush="#5C4526">
+                        <TextBlock x:Name="TranslationLocalNoticeText" Foreground="{StaticResource WarningBrush}" FontSize="12" TextWrapping="Wrap"
+                                   Text="请选择本机已安装的本地翻译模型。语音转译模块单独保存模型选择，不会改变语译字幕的模型。" />
+                    </Border>
+                    <StackPanel x:Name="TranslationLocalModelPanel" Visibility="Collapsed" Margin="0,14,0,0">
+                        <TextBlock Text="语音转译使用的本地翻译模型" Style="{StaticResource FieldLabelStyle}" />
+                        <ComboBox x:Name="TranslationLocalModelCombo" DisplayMemberPath="DisplayName"
+                                  SelectionChanged="TranslationLocalModelCombo_SelectionChanged" />
+                        <TextBlock x:Name="TranslationLocalModelHint" Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
+                                   Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel x:Name="TranslationFieldsPanel">
+                        <StackPanel x:Name="TranslationEndpointPanel" Margin="0,14,0,0">
+                            <TextBlock Text="接口地址（完整 URL）" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBox x:Name="TranslationEndpointBox" TextChanged="TranslationField_Changed" />
+                        </StackPanel>
+                        <Grid Margin="0,14,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel x:Name="TranslationAppIdPanel">
+                                <TextBlock Text="APP ID" Style="{StaticResource FieldLabelStyle}" />
+                                <TextBox x:Name="TranslationAppIdBox" TextChanged="TranslationField_Changed" />
+                            </StackPanel>
+                            <StackPanel x:Name="TranslationModelPanel" Grid.Column="2">
+                                <TextBlock Text="模型名称" Style="{StaticResource FieldLabelStyle}" />
+                                <TextBox x:Name="TranslationModelBox" TextChanged="TranslationField_Changed" />
+                            </StackPanel>
+                        </Grid>
+                        <StackPanel x:Name="TranslationApiKeyPanel" Margin="0,14,0,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="TranslationApiKeyLabel" Text="API Key" Style="{StaticResource FieldLabelStyle}" />
+                                <Button x:Name="GetTranslationApiKeyButton" Grid.Column="1" Content="获取 API Key（官网）" HorizontalAlignment="Right"
+                                        Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="8,3"
+                                        Click="GetTranslationApiKeyButton_Click" Visibility="Collapsed" />
+                            </Grid>
+                            <PasswordBox x:Name="TranslationApiKeyBox" PasswordChanged="TranslationApiKeyBox_PasswordChanged" />
+                        </StackPanel>
+                        <StackPanel x:Name="TranslationProxyPanel" Margin="0,14,0,0">
+                            <TextBlock Text="代理地址（可选）" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBox x:Name="TranslationProxyBox" TextChanged="TranslationField_Changed" />
+                        </StackPanel>
+                        <Border x:Name="TranslationSpecialHint" Visibility="Collapsed" Margin="0,13,0,0" Padding="12,9" CornerRadius="10" Background="{StaticResource WarningSoftBrush}" BorderThickness="1" BorderBrush="#5C4526">
+                            <TextBlock Foreground="{StaticResource WarningBrush}" FontSize="12" TextWrapping="Wrap"
+                                       Text="自定义 HTTP 的请求模板、请求头和返回路径不能在此页编辑。请先在“语译 → 翻译引擎”中配置好，再点右上角“从语译导入引擎和密钥”。端点、密钥和代理仍可在这里修改。" />
+                        </Border>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
+                <Button x:Name="SaveButton" Content="保存引擎设置" Style="{StaticResource PrimaryButtonStyle}" Click="SaveButton_Click" />
+                <TextBlock x:Name="SaveMessage" VerticalAlignment="Center" Margin="13,0,0,0" FontSize="12"
+                           Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
+            </StackPanel>
+
+            <Border Style="{StaticResource CardStyle}" Margin="0,18,0,0" Padding="20">
+                <StackPanel>
+                    <TextBlock Text="提示" Style="{StaticResource SectionTitleStyle}" />
+                    <TextBlock Margin="0,9,0,0" Style="{StaticResource CaptionStyle}"
+                               Text="• 语音转译模块默认把中文识别后翻译成适合说出口的英文，不使用字幕的书面翻译提示。它只翻译你按住的每一句话，不保留或上传其他对话。" />
+                    <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
+                               Text="• 在线识别与翻译会按各自服务商计费；离线识别和翻译组件由语译统一管理，在语音转译模块里不会重复下载。" />
+                    <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
+                               Text="• “从语译导入”只复制在线识别/翻译的配置和密钥，不改语音转译模块的输入/输出语言、本地 Whisper/翻译模型选择，也不会改变语译的配置。" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

@@ -1,0 +1,94 @@
+<Window x:Class="Yuyi.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="语译 · 游戏字幕与语音转译"
+        Width="1180" Height="800" MinWidth="1020" MinHeight="680"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BgBrush}"
+        Foreground="{StaticResource TextPrimaryBrush}"
+        FontFamily="Microsoft YaHei UI"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        AllowDrop="True"
+        PreviewDragEnter="MainWindow_PreviewDragOver"
+        PreviewDragOver="MainWindow_PreviewDragOver"
+        PreviewDrop="MainWindow_PreviewDrop"
+        TextOptions.TextFormattingMode="Display">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="226" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Border Grid.Column="0" Background="{StaticResource SidebarBrush}" BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="0,0,1,0">
+            <Grid Margin="16,24,16,16">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="28" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <StackPanel Grid.Row="0" Orientation="Horizontal">
+                    <Image Source="/Assets/app.png" Width="44" Height="44" RenderOptions.BitmapScalingMode="HighQuality" />
+                    <StackPanel Margin="11,1,0,0">
+                        <TextBlock Text="语译" FontSize="25" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" />
+                        <TextBlock Text="字幕与语音转译" Margin="0,1,0,0" FontSize="10.5"
+                                   Foreground="{StaticResource TextMutedBrush}" />
+                    </StackPanel>
+                </StackPanel>
+                <ScrollViewer x:Name="NavScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <TextBlock x:Name="WorkbenchLabel" Text="语译字幕" Margin="12,0,0,8" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                        <RadioButton x:Name="SubtitleNav" GroupName="MainNav" Tag="subtitle" Content="实时字幕"
+                                     Style="{StaticResource NavRadioButtonStyle}" Checked="Nav_Checked" />
+                        <RadioButton x:Name="SttNav" GroupName="MainNav" Tag="stt" Content="识别引擎"
+                                     Style="{StaticResource NavRadioButtonStyle}" Checked="Nav_Checked" Margin="0,3,0,0" />
+                        <RadioButton x:Name="TranslationNav" GroupName="MainNav" Tag="translation" Content="翻译引擎"
+                                     Style="{StaticResource NavRadioButtonStyle}" Checked="Nav_Checked" Margin="0,3,0,0" />
+                        <RadioButton x:Name="LocalMemoryNav" GroupName="MainNav" Tag="memory" Content="本地记忆"
+                                     Style="{StaticResource NavRadioButtonStyle}" Checked="Nav_Checked" Margin="0,3,0,0" />
+                        <TextBlock Text="语音转译模块" Margin="12,23,0,8" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                        <RadioButton x:Name="VoiceNav" GroupName="MainNav" Tag="voice" Content="语音转译"
+                                     Style="{StaticResource NavRadioButtonStyle}" Checked="Nav_Checked" />
+                        <RadioButton x:Name="VoiceSettingsNav" GroupName="MainNav" Tag="voice-settings" Content="音色与设备"
+                                     Style="{StaticResource NavRadioButtonStyle}" Checked="Nav_Checked" Margin="18,3,0,0" />
+                        <RadioButton x:Name="VoiceEnginesNav" GroupName="MainNav" Tag="voice-engines" Content="识别与翻译"
+                                     Style="{StaticResource NavRadioButtonStyle}" Checked="Nav_Checked" Margin="18,3,0,0" />
+                        <TextBlock Text="按需引擎" Margin="12,23,0,8" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                        <RadioButton x:Name="ComponentsNav" GroupName="MainNav" Tag="components" Content="离线组件"
+                                     Style="{StaticResource NavRadioButtonStyle}" Checked="Nav_Checked" />
+                        <TextBlock Text="其他" Margin="12,23,0,8" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                        <RadioButton x:Name="SettingsNav" GroupName="MainNav" Tag="settings" Content="设置"
+                                     Style="{StaticResource NavRadioButtonStyle}" Checked="Nav_Checked" />
+                    </StackPanel>
+                </ScrollViewer>
+                <StackPanel Grid.Row="3" Margin="0,12,0,0">
+                    <Border Background="#0F1A2D" BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="1"
+                            CornerRadius="13" Padding="13,11">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse Width="6" Height="6" Fill="{StaticResource SuccessBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <TextBlock Text="小巧、在线优先" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold" />
+                            </StackPanel>
+                            <TextBlock Text="主程序不携带模型。离线识别、离线翻译在需要时再下载；语音转译已内置在同一窗口。"
+                                       Margin="0,6,0,0" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}"
+                                       TextWrapping="Wrap" LineHeight="17" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="语译 1.27.0  ·  字幕 / 语音转译 / 离线引擎" Margin="4,12,0,0" FontSize="10"
+                               Foreground="{StaticResource TextMutedBrush}" />
+                    <TextBlock x:Name="TrayHintText" Margin="4,5,0,0" FontSize="9.5" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Grid>
+        </Border>
+        <ContentControl x:Name="PageHost" Grid.Column="1" Focusable="False" />
+        <Border x:Name="StartupPlaceholder" Grid.Column="1" Background="{StaticResource BgBrush}">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Image Source="/Assets/app.png" Width="64" Height="64" RenderOptions.BitmapScalingMode="HighQuality" />
+                <TextBlock Text="语译正在启动…" Margin="0,16,0,0" FontSize="26" FontWeight="Bold"
+                           Foreground="{StaticResource TextPrimaryBrush}" HorizontalAlignment="Center" />
+                <TextBlock x:Name="StartupPlaceholderText" Text="主窗口已经就绪，正在加载字幕页面…" Margin="0,8,0,0"
+                           FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

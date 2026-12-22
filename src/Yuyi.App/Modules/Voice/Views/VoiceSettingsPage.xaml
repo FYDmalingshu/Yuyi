@@ -1,0 +1,189 @@
+<UserControl x:Class="Yuyi.App.Modules.Voice.Views.VoiceSettingsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FontFamily="Microsoft YaHei UI" Foreground="{StaticResource TextPrimaryBrush}" Background="Transparent">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="32,26,32,34">
+            <TextBlock Text="音色与设备" FontSize="30" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" />
+            <TextBlock Margin="0,7,0,0" Style="{StaticResource CaptionStyle}" MaxWidth="720" HorizontalAlignment="Left"
+                       Text="先在这里调好队友将听到的声音。试听和重听只走监听设备，只给你自己听；实际喊话走单独的喊话输出设备。" />
+
+            <Border Style="{StaticResource CardStyle}" Margin="0,22,0,0" Padding="22,20">
+                <StackPanel>
+                    <TextBlock Text="语音合成" Style="{StaticResource SectionTitleStyle}" />
+                    <TextBlock x:Name="TtsSummaryText" Margin="0,6,0,0" Style="{StaticResource CaptionStyle}" />
+                    <Grid Margin="0,15,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ComboBox x:Name="TtsEngineCombo" DisplayMemberPath="DisplayName" SelectionChanged="TtsEngineCombo_SelectionChanged" />
+                        <Border Grid.Column="1" Background="{StaticResource AccentSoftBrush}" CornerRadius="9" Padding="11,0" Margin="10,0,0,0">
+                            <TextBlock x:Name="TtsBadgeText" FontSize="11" Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </Border>
+                    </Grid>
+
+                    <StackPanel x:Name="TtsEndpointPanel" Margin="0,15,0,0">
+                        <TextBlock Text="接口地址（完整 URL）" Style="{StaticResource FieldLabelStyle}" />
+                        <TextBox x:Name="TtsEndpointBox" TextChanged="TtsField_Changed" />
+                    </StackPanel>
+                    <Grid Margin="0,15,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="14" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                    <StackPanel x:Name="TtsApiKeyPanel">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="TtsApiKeyLabel" Text="API Key" Style="{StaticResource FieldLabelStyle}" />
+                            <Button x:Name="GetTtsApiKeyButton" Grid.Column="1" Content="获取 API Key（官网）" HorizontalAlignment="Right"
+                                    Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="8,3"
+                                    Click="GetTtsApiKeyButton_Click" Visibility="Collapsed" />
+                        </Grid>
+                        <PasswordBox x:Name="TtsApiKeyBox" PasswordChanged="TtsApiKeyBox_PasswordChanged" />
+                        </StackPanel>
+                        <StackPanel x:Name="TtsModelPanel" Grid.Column="2">
+                            <TextBlock Text="模型名称" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBox x:Name="TtsModelBox" TextChanged="TtsField_Changed" />
+                        </StackPanel>
+                    </Grid>
+                    <StackPanel Margin="0,15,0,0">
+                        <TextBlock Text="音色" Style="{StaticResource FieldLabelStyle}" />
+                        <TextBox x:Name="VoiceTextBox" LostKeyboardFocus="VoiceTextBox_LostFocus" />
+                        <ComboBox x:Name="VoiceCombo" Visibility="Collapsed" />
+                        <TextBlock x:Name="VoiceHintText" Margin="0,6,0,0" Style="{StaticResource CaptionStyle}" Foreground="{StaticResource TextMutedBrush}" />
+                    </StackPanel>
+                    <StackPanel x:Name="TtsProxyPanel" Margin="0,15,0,0">
+                        <TextBlock Text="代理地址（可选）" Style="{StaticResource FieldLabelStyle}" />
+                        <TextBox x:Name="TtsProxyBox" TextChanged="TtsField_Changed" />
+                        <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}" Foreground="{StaticResource TextMutedBrush}"
+                                   Text="留空则跟随 Windows 系统代理。" />
+                    </StackPanel>
+
+                    <Border Height="1" Background="{StaticResource BorderSoftBrush}" Margin="0,20,0,16" />
+                    <TextBlock Text="试听文本（英文）" Style="{StaticResource FieldLabelStyle}" />
+                    <TextBox x:Name="AuditionTextBox" AcceptsReturn="True" TextWrapping="Wrap" Height="64" VerticalContentAlignment="Top"
+                             VerticalScrollBarVisibility="Auto" TextChanged="AuditionTextBox_TextChanged" />
+                    <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                        <Button x:Name="AuditionButton" Content="试听当前音色" Style="{StaticResource VoiceButtonStyle}" Click="AuditionButton_Click" />
+                        <Button x:Name="ReplayButton" Content="重听刚才" Style="{StaticResource SecondaryButtonStyle}" Margin="10,0,0,0"
+                                IsEnabled="False" Click="ReplayButton_Click" />
+                        <Button x:Name="SaveTtsButton" Content="保存音色设置" Style="{StaticResource GhostButtonStyle}" Margin="6,0,0,0" Click="SaveTtsButton_Click" />
+                    </StackPanel>
+                    <TextBlock x:Name="AuditionStatus" Margin="0,12,0,0" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
+                               TextWrapping="Wrap" LineHeight="19" />
+                    <TextBlock x:Name="LastClipInfo" Margin="0,6,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}"
+                               TextWrapping="Wrap" />
+                    <TextBlock Margin="0,10,0,0" Style="{StaticResource CaptionStyle}"
+                               Text="“试听当前音色”只把这段英文送到语音合成引擎，不录音、不识别、不翻译，也不会发给队友；“重听刚才”直接播放上一次已生成的音频，不重新调用接口。" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0" Padding="22,20">
+                <StackPanel>
+                    <Grid>
+                        <TextBlock Text="设备、音量与路由" Style="{StaticResource SectionTitleStyle}" />
+                        <Button Content="刷新设备" Style="{StaticResource SmallButtonStyle}" HorizontalAlignment="Right"
+                                Click="RefreshDevicesButton_Click" />
+                    </Grid>
+                    <TextBlock Margin="0,8,0,0" Style="{StaticResource CaptionStyle}" Foreground="{StaticResource TextMutedBrush}"
+                               Text="打开本页会自动读取当前播放设备、麦克风和路由状态，并选回上次保存的设备。插拔设备或更改系统默认播放设备后，请点右上角“刷新设备”。" />
+                    <Grid Margin="0,14,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="监听设备（试听 · 重听）" Style="{StaticResource FieldLabelStyle}" />
+                            <ComboBox x:Name="MonitorCombo" SelectionChanged="MonitorCombo_SelectionChanged" />
+                            <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}" Foreground="{StaticResource TextMutedBrush}"
+                                       Text="只给你自己听。建议选耳机或音箱。" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="喊话输出设备（实际发送）" Style="{StaticResource FieldLabelStyle}" />
+                            <ComboBox x:Name="ActualCombo" SelectionChanged="ActualCombo_SelectionChanged" />
+                            <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}" Foreground="{StaticResource TextMutedBrush}"
+                                       Text="英文语音实际播放到这里，再由游戏/开黑麦克风接收。" />
+                        </StackPanel>
+                    </Grid>
+                    <Border x:Name="RoutingHintBorder" Margin="0,14,0,0" CornerRadius="11" Padding="13,10" BorderThickness="1">
+                        <TextBlock x:Name="RoutingHintText" FontSize="12" TextWrapping="Wrap" LineHeight="19" />
+                    </Border>
+                    <Grid Margin="0,17,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="录音麦克风" Style="{StaticResource FieldLabelStyle}" />
+                            <ComboBox x:Name="MicCombo" SelectionChanged="MicCombo_SelectionChanged" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <Grid>
+                                <TextBlock Text="播放音量" Style="{StaticResource FieldLabelStyle}" />
+                                <TextBlock x:Name="VolumeValueText" HorizontalAlignment="Right" Margin="0,0,0,6" FontSize="12"
+                                           Foreground="{StaticResource AccentBrush}" Text="85%" />
+                            </Grid>
+                            <Slider x:Name="VolumeSlider" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                                    ValueChanged="VolumeSlider_ValueChanged" />
+                        </StackPanel>
+                    </Grid>
+                    <StackPanel Margin="0,16,0,0">
+                        <TextBlock Text="按住说话热键" Style="{StaticResource FieldLabelStyle}" />
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="PttHotkeyText" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold"
+                                       Foreground="{StaticResource VoiceBrush}" Text="F9" />
+                            <Button x:Name="ChangePttHotkeyButton" Content="更改热键" Style="{StaticResource GhostButtonStyle}"
+                                    FontSize="11.5" Padding="10,5" Margin="12,0,0,0" Click="ChangePttHotkeyButton_Click" />
+                        </StackPanel>
+                        <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}" Foreground="{StaticResource TextMutedBrush}"
+                                   Text="支持单个按键或组合键（Ctrl / Shift / Alt / Win + 一个主键），例如 F9、Ctrl+Shift+V。热键仍会被游戏接收，没有冲突检测，请避开游戏里已占用的按键。" />
+                    </StackPanel>
+                    <StackPanel Margin="0,16,0,0">
+                        <CheckBox x:Name="VoiceLampColorBlindFriendlyCheck" FontSize="12"
+                                  Foreground="{StaticResource TextPrimaryBrush}"
+                                  Content="字幕浮窗状态灯使用色觉辅助配色（蓝 / 黄 / 白）"
+                                  Checked="VoiceLampColorBlindFriendlyCheck_Changed"
+                                  Unchecked="VoiceLampColorBlindFriendlyCheck_Changed" />
+                        <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"
+                                   Text="默认：待机绿；按下左绿右黄；等待翻译左黄右红；输出红。开启后：待机蓝；按下左蓝右黄；等待翻译左黄右白；输出白。没开启时仍是灰色。" />
+                    </StackPanel>
+                    <TextBlock x:Name="DeviceMessage" Margin="0,13,0,0" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
+                               TextWrapping="Wrap" LineHeight="19" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0" Padding="20">
+                <StackPanel>
+                    <TextBlock Text="关于虚拟音频路由" Style="{StaticResource SectionTitleStyle}" />
+                    <TextBlock Margin="0,9,0,0" Style="{StaticResource CaptionStyle}"
+                               Text="• 想让游戏或开黑软件收到英文语音（或同来的英文语音），喊话输出设备要选虚拟输入，例如 CABLE Input 或 VoiceMeeter 的某个 Input。" />
+                    <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
+                               Text="• 只做字幕翻译不需要虚拟声卡；语音转译模块本身也不会安装任何驱动。已安装的 VoiceMeeter、VB-CABLE 等可以直接在这里选择；还没有时，用下方官网入口自行下载安装。" />
+                    <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
+                               Text="• 选喊话输出为普通扬声器或耳机时，你可以试听和测试，但队友听不到；界面会用黄色提示。" />
+                    <Border x:Name="VirtualCableNoticeBorder" Visibility="Collapsed" Margin="0,11,0,0" Padding="12,9"
+                            CornerRadius="10" BorderThickness="1" Background="{StaticResource WarningSoftBrush}" BorderBrush="{StaticResource WarningBrush}">
+                        <TextBlock x:Name="VirtualCableNoticeText" FontSize="12" Foreground="{StaticResource WarningBrush}"
+                                   TextWrapping="Wrap" LineHeight="19"
+                                   Text="未检测到虚拟音频输入设备。要把英文语音发给游戏或队友，需要先安装并启用虚拟声卡（如 VB-CABLE）。只做字幕翻译或只听译可以忽略。" />
+                    </Border>
+                    <StackPanel Orientation="Horizontal" Margin="0,11,0,0">
+                        <Button Content="下载 VB-CABLE（官网）" Style="{StaticResource SecondaryButtonStyle}"
+                                Click="OpenVbCableWebsite_Click" />
+                        <Button Content="VoiceMeeter 官网（可选）" Style="{StaticResource SecondaryButtonStyle}" Margin="8,0,0,0"
+                                Click="OpenVoicemeeterWebsite_Click" />
+                    </StackPanel>
+                    <TextBlock Margin="0,9,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" LineHeight="18"
+                               Text="VB-CABLE 官网：https://vb-audio.com/Cable/ 。安装步骤：从官网下载并解压 → 运行 VBCABLE_Setup_x64.exe（需要管理员权限）→ 按提示重启或重新登录 → 回到这里点“刷新设备” → 喊话输出选 CABLE Input，游戏/Discord 的麦克风选 CABLE Output。我们的程序不捆绑、也不会静默安装该驱动。" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

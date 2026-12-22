@@ -1,0 +1,35 @@
+# Build outputs
+**/bin/
+**/obj/
+**/TestResults/
+artifacts/
+dist/
+.tools/
+
+# Local settings, user data, downloaded models and logs
+userdata/
+engines/
+*.log
+*.log.*
+*.wav
+*.mp3
+*.ogg
+*.pdb
+*.dmp
+*.tmp
+*.part
+
+# Visual Studio / IDE
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Local credentials and certificates
+.env
+*.env
+*.pfx
+*.p12
+*.snk
+*.key

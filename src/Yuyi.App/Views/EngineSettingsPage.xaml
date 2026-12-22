@@ -1,0 +1,227 @@
+<UserControl x:Class="Yuyi.App.Views.EngineSettingsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             FontFamily="Microsoft YaHei UI"
+             Foreground="{StaticResource TextPrimaryBrush}"
+             Background="Transparent">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="32,26,32,34">
+            <TextBlock x:Name="PageTitle" FontSize="30" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" />
+            <TextBlock x:Name="PageDescription" Margin="0,7,0,0" Style="{StaticResource CaptionStyle}" MaxWidth="720" HorizontalAlignment="Left" />
+
+            <Border Style="{StaticResource CardStyle}" Margin="0,22,0,0" Padding="20">
+                <StackPanel>
+                    <TextBlock Text="当前引擎" Style="{StaticResource FieldLabelStyle}" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ComboBox x:Name="EngineCombo" DisplayMemberPath="DisplayName" SelectionChanged="EngineCombo_SelectionChanged" />
+                        <Border Grid.Column="1" Margin="10,0,0,0" Padding="11,0" VerticalAlignment="Stretch"
+                                Background="{StaticResource AccentSoftBrush}" CornerRadius="9">
+                            <TextBlock x:Name="EngineBadgeText" VerticalAlignment="Center" FontSize="11"
+                                       Foreground="{StaticResource AccentBrush}" FontWeight="SemiBold" />
+                        </Border>
+                    </Grid>
+                    <TextBlock x:Name="EngineSummaryText" Margin="0,10,0,0" Style="{StaticResource CaptionStyle}" />
+                    <Border x:Name="RiskNoticePanel" Visibility="Collapsed" Margin="0,12,0,0" Padding="12,10"
+                            CornerRadius="10" Background="{StaticResource WarningSoftBrush}" BorderBrush="#5C4526" BorderThickness="1">
+                        <TextBlock x:Name="RiskNoticeText" Foreground="{StaticResource WarningBrush}" FontSize="12"
+                                   TextWrapping="Wrap" LineHeight="20" />
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <Border x:Name="LanguageCard" Style="{StaticResource CardStyle}" Visibility="Collapsed" Margin="0,16,0,0" Padding="18,14">
+                <StackPanel>
+                    <TextBlock Text="字幕语言" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                    <Grid Margin="0,9,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock x:Name="SubtitleSourceLanguageLabel" Text="语音识别语言" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" />
+                            <ComboBox x:Name="SubtitleSourceLanguageCombo" Margin="0,5,0,0" DisplayMemberPath="DisplayName"
+                                      SelectionChanged="SubtitleLanguage_SelectionChanged" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="1" Text="→" FontSize="18" Foreground="{StaticResource TextMutedBrush}"
+                                   VerticalAlignment="Bottom" Margin="12,0,12,6" />
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="翻译目标语言" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}" />
+                            <ComboBox x:Name="SubtitleTargetLanguageCombo" Margin="0,5,0,0" DisplayMemberPath="DisplayName"
+                                      SelectionChanged="SubtitleLanguage_SelectionChanged" />
+                        </StackPanel>
+                    </Grid>
+                    <Border x:Name="EnglishOnlyLanguageNotice" Visibility="Collapsed" Margin="0,11,0,0" Padding="11,8"
+                            Background="{StaticResource WarningSoftBrush}" BorderBrush="#5C4526" BorderThickness="1" CornerRadius="9">
+                        <TextBlock FontSize="11.5" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" LineHeight="18"
+                                   Text="当前本地 Whisper 模型是英语专用模型，只能识别英语，所以“语音识别语言”固定为英语并已变灰。要识别其他语言，请在下方选择多语言 Whisper 模型或切换在线识别引擎。" />
+                    </Border>
+                    <Border x:Name="LiveLanguagePanel" Visibility="Collapsed" Margin="0,11,0,0" Padding="11,8"
+                            Background="{StaticResource WarningSoftBrush}" BorderBrush="#5C4526" BorderThickness="1" CornerRadius="9">
+                        <TextBlock FontSize="11.5" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" LineHeight="18"
+                                   Text="使用 Windows 实时字幕时，要更换识别语言：先在“实时字幕”页点“停止监听”（不用关闭语译）→ 系统实时字幕窗口会自动恢复 → 在它的设置里换语言并确认语言包 → 把左边“系统实时字幕识别语言”选成一致 → 重新开始监听。Windows 系统字幕只决定“它识别什么语言”，翻译成什么语言要在右边“翻译目标语言”里选。" />
+                    </Border>
+                    <TextBlock x:Name="LanguageChangeMessage" Margin="0,7,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0">
+                <StackPanel>
+                    <TextBlock x:Name="ConfigTitle" Style="{StaticResource SectionTitleStyle}" />
+                    <TextBlock x:Name="ConfigSubtitle" Margin="0,5,0,0" Style="{StaticResource CaptionStyle}" />
+
+                    <Border x:Name="LocalNoticePanel" Visibility="Collapsed" Margin="0,16,0,0" Padding="14,12"
+                            CornerRadius="11" Background="{StaticResource WarningSoftBrush}" BorderBrush="#5C4526" BorderThickness="1">
+                        <TextBlock x:Name="LocalNoticeText" Foreground="{StaticResource WarningBrush}" FontSize="12"
+                                   TextWrapping="Wrap" LineHeight="20" />
+                    </Border>
+
+                    <StackPanel x:Name="LocalModelPanel" Visibility="Collapsed" Margin="0,16,0,0">
+                        <TextBlock x:Name="LocalModelLabel" Text="本机已安装的模型" Style="{StaticResource FieldLabelStyle}" />
+                        <ComboBox x:Name="LocalModelCombo" DisplayMemberPath="DisplayName"
+                                  SelectionChanged="LocalModelCombo_SelectionChanged" />
+                        <TextBlock x:Name="LocalModelHint" Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
+                                   Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel x:Name="OnlineFieldsPanel">
+                        <StackPanel x:Name="EndpointPanel" Margin="0,18,0,0">
+                            <TextBlock Text="接口地址（完整 URL）" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBox x:Name="EndpointBox" TextChanged="Field_Changed" />
+                            <TextBlock x:Name="EndpointHint" Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
+                                       Foreground="{StaticResource TextMutedBrush}" />
+                        </StackPanel>
+
+                        <Grid Margin="0,15,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="14" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel x:Name="AppIdPanel" Grid.Column="0">
+                                <TextBlock Text="APP ID" Style="{StaticResource FieldLabelStyle}" />
+                                <TextBox x:Name="AppIdBox" TextChanged="Field_Changed" />
+                            </StackPanel>
+                            <StackPanel x:Name="ModelPanel" Grid.Column="2">
+                                <TextBlock Text="模型名称" Style="{StaticResource FieldLabelStyle}" />
+                                <TextBox x:Name="ModelBox" TextChanged="Field_Changed" />
+                            </StackPanel>
+                        </Grid>
+
+                        <StackPanel x:Name="ApiKeyPanel" Margin="0,15,0,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="ApiKeyLabel" Text="API Key" Style="{StaticResource FieldLabelStyle}" />
+                                <Button x:Name="GetApiKeyButton" Grid.Column="1" Content="获取 API Key（官网）" HorizontalAlignment="Right"
+                                        Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="8,3"
+                                        Click="GetApiKeyButton_Click" Visibility="Collapsed" />
+                            </Grid>
+                            <PasswordBox x:Name="ApiKeyBox" PasswordChanged="ApiKeyBox_PasswordChanged" />
+                            <TextBlock x:Name="ApiKeyHint" Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
+                                       Foreground="{StaticResource TextMutedBrush}"
+                                       Text="密钥由 Windows 当前用户加密后保存在本机，不会出现在日志或界面回显中。" />
+                        </StackPanel>
+
+                        <StackPanel x:Name="CustomPanel" Margin="0,16,0,0">
+                            <TextBlock Text="请求头（JSON 对象，可留空）" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBox x:Name="HeadersBox" TextChanged="Field_Changed" FontFamily="Consolas" FontSize="12"
+                                     AcceptsReturn="True" TextWrapping="Wrap" Height="70"
+                                     VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" />
+                            <TextBlock Margin="0,5,0,0" Style="{StaticResource CaptionStyle}" Foreground="{StaticResource TextMutedBrush}"
+                                       Text="可用占位符：{{apiKey}}。例如 {&quot;Authorization&quot;: &quot;Bearer {{apiKey}}&quot;}。" />
+                            <TextBlock Text="请求体模板（JSON）" Style="{StaticResource FieldLabelStyle}" Margin="0,14,0,6" />
+                            <TextBox x:Name="RequestTemplateBox" TextChanged="Field_Changed" FontFamily="Consolas" FontSize="12"
+                                     AcceptsReturn="True" TextWrapping="Wrap" Height="92"
+                                     VerticalContentAlignment="Top" VerticalScrollBarVisibility="Auto" />
+                            <TextBlock Margin="0,5,0,0" Style="{StaticResource CaptionStyle}" Foreground="{StaticResource TextMutedBrush}"
+                                       Text="占位符：{{text_json}}、{{source_json}}、{{target_json}} 会替换成带引号的 JSON 字符串；{{text}}、{{source}}、{{target}} 只替换转义后的内容，适合放在引号内。" />
+                            <TextBlock Text="返回值的 JSON 路径" Style="{StaticResource FieldLabelStyle}" Margin="0,14,0,6" />
+                            <TextBox x:Name="ResponsePathBox" TextChanged="Field_Changed" FontFamily="Consolas" FontSize="12" />
+                            <TextBlock Margin="0,5,0,0" Style="{StaticResource CaptionStyle}" Foreground="{StaticResource TextMutedBrush}"
+                                       Text="用点号访问对象、用数字访问数组，例如 data.translations.0.translatedText。" />
+                        </StackPanel>
+
+                        <StackPanel x:Name="ProxyPanel" Margin="0,16,0,0">
+                            <TextBlock Text="代理地址（可选）" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBox x:Name="ProxyUrlBox" TextChanged="Field_Changed" />
+                            <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}" Foreground="{StaticResource TextMutedBrush}"
+                                       Text="留空则跟随 Windows 系统代理。访问 Google 等服务时可填 http://127.0.0.1:7890。" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <Border Height="1" Background="{StaticResource BorderSoftBrush}" Margin="0,20,0,16" />
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="SaveButton" Content="保存并应用" Style="{StaticResource PrimaryButtonStyle}" Click="SaveButton_Click" />
+                        <Button x:Name="TestButton" Content="测试翻译" Style="{StaticResource SecondaryButtonStyle}" Margin="10,0,0,0"
+                                Click="TestButton_Click" />
+                        <TextBlock x:Name="SaveMessage" VerticalAlignment="Center" Margin="13,0,0,0" FontSize="12"
+                                   Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border x:Name="TestResultCard" Style="{StaticResource CardStyle}" Visibility="Collapsed" Margin="0,16,0,0" Padding="20">
+                <StackPanel>
+                    <TextBlock Text="测试结果" Style="{StaticResource SectionTitleStyle}" />
+                    <TextBlock x:Name="TestResultText" Margin="0,9,0,0" FontSize="15" Foreground="{StaticResource TextPrimaryBrush}"
+                               TextWrapping="Wrap" LineHeight="25" />
+                </StackPanel>
+            </Border>
+
+            <Border x:Name="TranslationOptionsCard" Style="{StaticResource CardStyle}" Visibility="Collapsed" Margin="0,16,0,0" Padding="20">
+                <StackPanel>
+                    <TextBlock Text="字幕翻译节奏与上下文" Style="{StaticResource SectionTitleStyle}" />
+                    <TextBlock Margin="0,7,0,0" Style="{StaticResource CaptionStyle}"
+                               Text="上下文续译会把前几句原文和译文一起交给 LLM，让角色名、语气和对话指代更连贯；只对 DeepSeek、OpenAI 兼容、Ollama、OpenRouter 和本地 Qwen 生效。" />
+                    <Grid Margin="0,14,0,0">
+                        <StackPanel Margin="0,0,12,0">
+                            <TextBlock Text="启用上下文续译" FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" />
+                            <TextBlock Text="类似 LiveCaptions Translator 的 Context Aware" Margin="0,3,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                        </StackPanel>
+                        <CheckBox x:Name="ContextAwareToggle" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                  Style="{StaticResource ToggleCheckBoxStyle}" Checked="Options_Changed" Unchecked="Options_Changed" />
+                    </Grid>
+                    <Grid Margin="0,12,0,0">
+                        <TextBlock Text="带入的前几句" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                        <ComboBox x:Name="ContextCountCombo" Width="92" HorizontalAlignment="Right" SelectionChanged="OptionsCombo_Changed" />
+                    </Grid>
+                    <TextBlock x:Name="ContextSupportHint" Margin="0,10,0,0" Style="{StaticResource CaptionStyle}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" />
+                    <Border Height="1" Background="{StaticResource BorderSoftBrush}" Margin="0,16,0,14" />
+                    <TextBlock Text="术语表 / 固定译名（手动矫正）" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                    <TextBlock Margin="0,5,0,0" Style="{StaticResource CaptionStyle}"
+                               Text="每行一条，格式：原文=固定译文（例如 Mantis=曼蒂斯）。命中原文时，会要求 LLM 在译文中使用指定写法；它只作为手动矫正预留，不支持上下文的引擎不会生效。" />
+                    <TextBox x:Name="GlossaryBox" Margin="0,10,0,0" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="92" MaxHeight="180"
+                             VerticalScrollBarVisibility="Auto" FontFamily="Consolas, Microsoft YaHei UI" TextChanged="OptionsText_Changed" />
+                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                        <Button x:Name="OptionsSaveButton" Content="保存上下文与术语表" Style="{StaticResource SecondaryButtonStyle}" Click="OptionsSaveButton_Click" />
+                        <TextBlock x:Name="OptionsMessage" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="12"
+                                   Foreground="{StaticResource AccentBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardStyle}" Margin="0,16,0,0" Padding="20">
+                <StackPanel>
+                    <TextBlock Text="密钥与网络" Style="{StaticResource SectionTitleStyle}" />
+                    <TextBlock Margin="0,9,0,0" Style="{StaticResource CaptionStyle}"
+                               Text="• 在线引擎会把你提交的那一句话（翻译）或那一段语音（识别）发送给所选服务商；不会上传整个屏幕或游戏内容。" />
+                    <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
+                               Text="• API Key 由 Windows 的当前用户加密存储；配置文件不能直接看到明文，换一个 Windows 账号或电脑也无法解密。" />
+                    <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
+                               Text="• Google 免密钥与备用免密钥线路都是非官方网页接口，可能被限流、验证码拦截或失效；只建议临时使用，不要作为长期唯一引擎。" />
+                    <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
+                               Text="• 有道、百度、DeepL、OpenAI/OpenRouter 等需要自己的账号/Key 或额度；本地 Ollama、LM Studio、llama.cpp、MTranServer 需自行安装和运行，软件只负责连接。" />
+                    <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
+                               Text="• 离线引擎需要先在“离线组件”中检测或安装；安装完成后会直接出现在上方的引擎列表里。" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

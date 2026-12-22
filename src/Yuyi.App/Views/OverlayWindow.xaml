@@ -1,0 +1,73 @@
+<Window x:Class="Yuyi.App.Views.OverlayWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="语译字幕"
+        Width="980"
+        SizeToContent="Height"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Focusable="False"
+        HorizontalContentAlignment="Stretch"
+        VerticalContentAlignment="Stretch"
+        MaxHeight="640">
+    <Border x:Name="Panel" CornerRadius="16" Padding="30,18,30,22" BorderBrush="#38FFFFFF" BorderThickness="1"
+            MouseLeftButtonDown="Panel_MouseLeftButtonDown"
+            MouseMove="Panel_MouseMove"
+            MouseLeftButtonUp="Panel_MouseLeftButtonUp"
+            LostMouseCapture="Panel_LostMouseCapture">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Border x:Name="DragHandle" Grid.Row="0" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-4,-10,1"
+                    Padding="8,3" CornerRadius="7" Background="#22FFFFFF" Cursor="SizeAll" ToolTip="解锁后按住浮窗任意位置即可拖动">
+                <TextBlock Text="⠿ 拖动" FontSize="10" Foreground="#B6C5DC" />
+            </Border>
+            <StackPanel x:Name="CurrentStack" Grid.Row="1" VerticalAlignment="Center">
+                <Grid x:Name="VoiceStatusRow" HorizontalAlignment="Right" Margin="0,0,0,6">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <TextBlock x:Name="VoiceTranscriptText" Text="等待说话…" FontSize="14" Foreground="#BDD5F5"
+                                   FontFamily="Microsoft YaHei UI" TextWrapping="Wrap" TextAlignment="Right"
+                                   VerticalAlignment="Center" />
+                        <Ellipse x:Name="VoiceLamp" Width="10" Height="10" Margin="8,0,0,0"
+                                 VerticalAlignment="Center" Fill="#6B7280" ToolTip="语音转译：未开启" />
+                    </StackPanel>
+                </Grid>
+                <TextBlock x:Name="OriginalText"
+                           FontFamily="Segoe UI, Microsoft YaHei UI"
+                           FontSize="20"
+                           Foreground="#BDD5F5"
+                           TextWrapping="Wrap"
+                           LineHeight="29"
+                           TextAlignment="Left"
+                           TextTrimming="CharacterEllipsis" />
+                <TextBlock x:Name="TranslatedText"
+                           Margin="0,5,0,0"
+                           FontFamily="Microsoft YaHei UI"
+                           FontSize="32"
+                           FontWeight="Bold"
+                           Foreground="#FFFFFF"
+                           TextWrapping="Wrap"
+                           LineHeight="45"
+                           TextAlignment="Left">
+                    <TextBlock.Effect>
+                        <DropShadowEffect Color="Black" BlurRadius="10" ShadowDepth="2" Opacity="0.7" />
+                    </TextBlock.Effect>
+                </TextBlock>
+                <TextBlock x:Name="ErrorText"
+                           Margin="0,5,0,0"
+                           FontFamily="Microsoft YaHei UI"
+                           FontSize="13"
+                           Foreground="#FFB3BD"
+                           TextWrapping="Wrap"
+                           TextAlignment="Left" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

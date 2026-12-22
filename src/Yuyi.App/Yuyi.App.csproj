@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>Yuyi</AssemblyName>
+    <RootNamespace>Yuyi.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <Version>1.27.0</Version>
+    <Product>语译</Product>
+    <AssemblyTitle>语译</AssemblyTitle>
+    <Description>按进程隔离的游戏字幕翻译与内置语音转译工具</Description>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Release'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Yuyi.Core\Yuyi.Core.csproj" />
+    <ProjectReference Include="..\Yuyi.VoiceCore\Yuyi.VoiceCore.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Page Include="..\Shared\Theme.xaml" Link="Themes\Theme.xaml" />
+    <Resource Include="Assets\app.png" />
+    <Resource Include="Assets\app.ico" />
+    <Resource Include="Assets\voice-module.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+  </ItemGroup>
+</Project>
