@@ -1,4 +1,6 @@
-# 语译 1.27.0 · 游戏字幕翻译与语音转译
+# 语译 1.27.0 · 游戏语音翻译
+
+游戏声音变字幕，你的语音变译文语音。
 
 [GitHub 仓库](https://github.com/FYDmalingshu/Yuyi) · [GPLv3 许可证](LICENSE) · [第三方组件声明](THIRD_PARTY_NOTICES.md)
 

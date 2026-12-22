@@ -12,7 +12,7 @@
     <Version>1.27.0</Version>
     <Product>语译</Product>
     <AssemblyTitle>语译</AssemblyTitle>
-    <Description>按进程隔离的游戏字幕翻译与内置语音转译工具</Description>
+    <Description>按进程采集游戏声音显示双语字幕，并把麦克风语音翻译成译文语音的 Windows 工具</Description>
     <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)'=='Release'">
