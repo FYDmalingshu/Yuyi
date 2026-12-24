@@ -21,6 +21,54 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="EngineHeaderToggleStyle" TargetType="{x:Type ToggleButton}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type ToggleButton}">
+                        <Grid Background="Transparent">
+                            <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Stretch" VerticalAlignment="Center" />
+                            <TextBlock x:Name="Chevron" Text="▶" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                       Margin="0,0,7,0" FontFamily="Segoe UI Symbol" FontSize="9" Foreground="{StaticResource TextSecondaryBrush}" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Chevron" Property="Text" Value="▼" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="EngineExpanderStyle" TargetType="{x:Type Expander}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="{x:Type Expander}">
+                        <DockPanel>
+                            <ToggleButton DockPanel.Dock="Top" Style="{StaticResource EngineHeaderToggleStyle}"
+                                          IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                          Content="{TemplateBinding Header}" />
+                            <ContentPresenter x:Name="ExpandSite" Content="{TemplateBinding Content}"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              Margin="{TemplateBinding Padding}" />
+                        </DockPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsExpanded" Value="False">
+                                <Setter TargetName="ExpandSite" Property="Visibility" Value="Collapsed" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <DataTemplate x:Key="ComponentItemTemplate">
             <Border Background="#0C1526" BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="1"
                     CornerRadius="14" Padding="17,15" Margin="0,0,0,10">
@@ -103,7 +151,7 @@
                     <TextBlock Margin="0,7,0,0" Style="{StaticResource CaptionStyle}" MaxWidth="700" HorizontalAlignment="Left"
                                Text="主程序不包含模型。这里先检测本机是否已有兼容的离线引擎；没有时再由你选择下载。下载与校验完成后即可断网使用。" />
                     <TextBlock Margin="0,5,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"
-                               Text="也可以把下载好的官方模型文件（.bin / .gguf）或运行库压缩包（.zip）直接拖到语译窗口，松开后会自动校验并导入。" />
+                               Text="也可以把下载好的 Whisper/llama.cpp 模型文件（.bin / .gguf）或受支持的组件压缩包（.zip：运行库、Qwen3-ASR 运行环境或 Qwen3-ASR 模型）直接拖到语译窗口，松开后会自动校验并导入。" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
                     <Button x:Name="CheckUpdatesButton" Content="检查更新" Style="{StaticResource SecondaryButtonStyle}"
@@ -121,9 +169,9 @@
                 <StackPanel>
                     <TextBlock Text="先看清：本地识别支持什么语言" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource WarningBrush}" />
                     <TextBlock Margin="0,6,0,0" FontSize="12" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" LineHeight="19"
-                               Text="语译调用的是你选择的 Whisper 模型，能不能识别中文取决于这个模型本身：当前内置的 Whisper Base.en、Small.en 是英语专用模型，不能可靠识别中文，也不保证用于“中文语音→英文语音”。" />
+                               Text="语译调用的是你选择的识别模型：Whisper 的 Base.en、Small.en 是英语专用，不能可靠识别中文；Qwen3-ASR 的 0.6B/1.7B 支持中文，但属于实验性离线识别。能否识别某种语言，最终取决于所选模型。" />
                     <TextBlock Margin="0,5,0,0" FontSize="12" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" LineHeight="19"
-                               Text="多语言 Whisper 模型目前属于实验性，不作为正式支持范围；自定义导入的模型能力、兼容性和占用也都由模型本身决定。Windows 实时字幕一次只支持一种识别语言：要识别中文，必须在它的设置里切换到中文并安装中文语言包，不能把它当作多语言同时识别方案。" />
+                               Text="多语言 Whisper 模型目前属于实验性，不作为正式支持范围；Windows 实时字幕一次只支持一种识别语言：要识别中文，必须在它的设置里切换到中文并安装中文语言包，不能把它当作多语言同时识别方案。" />
                 </StackPanel>
             </Border>
 
@@ -192,14 +240,34 @@
                         <TextBlock Text="可选下载" FontSize="10.5" Foreground="{StaticResource AccentBrush}" />
                     </Border>
                 </StackPanel>
-                <Button x:Name="ImportWhisperDownloadedButton" Content="+ 导入本地已下载…" Style="{StaticResource SecondaryButtonStyle}"
+                <Button x:Name="ImportWhisperDownloadedButton" Content="+ 导入 Whisper 已下载…" Style="{StaticResource SecondaryButtonStyle}"
                         FontSize="11.5" Padding="12,5" HorizontalAlignment="Right" Click="ImportWhisperDownloadedButton_Click" />
             </Grid>
-            <Border Style="{StaticResource CardStyle}" Padding="20">
+            <Expander x:Name="WhisperEngineExpander" Style="{StaticResource EngineExpanderStyle}" Margin="0,14,0,0" IsExpanded="False">
+                <Expander.Header>
+                    <Border Background="#0C1526" BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="1" CornerRadius="14" Padding="15,12">
+                        <Grid Margin="0,0,24,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border Width="34" Height="34" CornerRadius="10" Background="#163754" VerticalAlignment="Center">
+                                <TextBlock Text="W" Foreground="#7CC4FF" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="Whisper" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                                <TextBlock Text="英语语音识别 · 模型更轻、更快" Margin="0,3,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Border x:Name="WhisperEngineStatusBadge" Grid.Column="2" Margin="12,0,0,0" Padding="9,3" CornerRadius="9" VerticalAlignment="Center" Background="{StaticResource SurfaceRaisedBrush}">
+                                <TextBlock x:Name="WhisperEngineStatus" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" />
+                            </Border>
+                        </Grid>
+                    </Border>
+                </Expander.Header>
+                <Border Style="{StaticResource CardStyle}" Margin="0,10,0,0" Padding="20">
                 <StackPanel>
-                    <TextBlock Text="Whisper" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
-                    <TextBlock Text="共享同一个运行库；每个模型独立下载" Margin="0,4,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
-                    <Border Background="#0C1627" BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="1" CornerRadius="12" Padding="14,12" Margin="0,12,0,0">
+                    <Border Background="#0C1627" BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="1" CornerRadius="12" Padding="14,12" Margin="0,0,0,0">
                         <StackPanel>
                             <TextBlock x:Name="WhisperRuntimeStatus" FontSize="15" FontWeight="SemiBold" />
                             <TextBlock x:Name="WhisperRuntimeDetail" Margin="0,4,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
@@ -210,6 +278,8 @@
                                         Margin="5,0,0,0" Tag="whisper" Click="ManualRuntimeDownloadButton_Click" />
                                 <Button Content="导入运行库…" Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="7,4"
                                         Margin="5,0,0,0" Tag="whisper" Click="ImportRuntimeButton_Click" />
+                                <Button x:Name="WhisperRuntimeUninstallButton" Content="卸载运行库" Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="7,4"
+                                        Margin="5,0,0,0" Foreground="{StaticResource DangerBrush}" Tag="whisper" Click="UninstallRuntimeButton_Click" />
                             </StackPanel>
                             <Expander x:Name="WhisperVersionExpander" Visibility="Collapsed" Margin="0,9,0,0"
                                       Foreground="{StaticResource TextSecondaryBrush}">
@@ -225,7 +295,66 @@
                                Margin="0,15,0,9" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
                     <ItemsControl x:Name="WhisperList" ItemTemplate="{StaticResource ComponentItemTemplate}" />
                 </StackPanel>
-            </Border>
+                </Border>
+            </Expander>
+
+            <Expander x:Name="QwenAsrEngineExpander" Style="{StaticResource EngineExpanderStyle}" Margin="0,14,0,0" IsExpanded="False">
+                <Expander.Header>
+                    <Border Background="#0C1526" BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="1" CornerRadius="14" Padding="15,12">
+                        <Grid Margin="0,0,24,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border Width="34" Height="34" CornerRadius="10" Background="#173F3C" VerticalAlignment="Center">
+                                <TextBlock Text="Q" Foreground="#6FE8D8" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="Qwen3-ASR" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                                <TextBlock Text="中文/多语言语音识别 · 实验性 · 运行环境与模型分开安装" Margin="0,3,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Border x:Name="QwenAsrEngineStatusBadge" Grid.Column="2" Margin="12,0,0,0" Padding="9,3" CornerRadius="9" VerticalAlignment="Center" Background="{StaticResource SurfaceRaisedBrush}">
+                                <TextBlock x:Name="QwenAsrEngineStatus" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" />
+                            </Border>
+                        </Grid>
+                    </Border>
+                </Expander.Header>
+                <Border Style="{StaticResource CardStyle}" Margin="0,10,0,0" Padding="20">
+                <StackPanel>
+                    <Border Background="#0C1627" BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="1" CornerRadius="12" Padding="14,12" Margin="0,0,0,0">
+                        <StackPanel>
+                            <TextBlock x:Name="QwenAsrRuntimeStatus" FontSize="15" FontWeight="SemiBold" />
+                            <TextBlock x:Name="QwenAsrRuntimeDetail" Margin="0,4,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
+                                <Button x:Name="QwenAsrRuntimeDownloadButton" Content="下载并安装" Style="{StaticResource SecondaryButtonStyle}" FontSize="11" Padding="10,5"
+                                        Click="QwenAsrRuntimeDownloadButton_Click" />
+                                <Button Content="官网页面" Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="7,4"
+                                        Margin="5,0,0,0" Tag="qwen-asr" Click="OpenRuntimeOfficialPage_Click" />
+                                <Button Content="直接下载" Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="7,4"
+                                        Margin="5,0,0,0" Tag="qwen-asr" Click="ManualRuntimeDownloadButton_Click" />
+                                <Button Content="导入运行库…" Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="7,4"
+                                        Margin="5,0,0,0" Tag="qwen-asr" Click="ImportRuntimeButton_Click" />
+                                <Button x:Name="QwenAsrRuntimeUninstallButton" Content="卸载运行库" Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="7,4"
+                                        Margin="5,0,0,0" Foreground="{StaticResource DangerBrush}" Tag="qwen-asr" Click="UninstallRuntimeButton_Click" />
+                            </StackPanel>
+                            <TextBlock Margin="0,8,0,0" Style="{StaticResource CaptionStyle}" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"
+                                       Text="运行环境约 143 MB（压缩包）；模型另选。安装后会自动填入识别引擎和语音转译页的 Qwen 路径。" />
+                        </StackPanel>
+                    </Border>
+                    <Grid Margin="0,15,0,9">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Qwen3-ASR 模型" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Content="+ 导入 Qwen3-ASR 模型压缩包…" Style="{StaticResource SecondaryButtonStyle}"
+                                FontSize="11.5" Padding="10,5" Margin="12,0,0,0" Click="ImportQwenAsrModelArchiveButton_Click" />
+                    </Grid>
+                    <ItemsControl x:Name="QwenAsrList" ItemTemplate="{StaticResource ComponentItemTemplate}" />
+                </StackPanel>
+                </Border>
+            </Expander>
 
             <!-- 大分类：离线文本翻译 -->
             <Grid Margin="0,23,0,11">
@@ -238,11 +367,31 @@
                 <Button x:Name="ImportLlamaDownloadedButton" Content="+ 导入本地已下载…" Style="{StaticResource SecondaryButtonStyle}"
                         FontSize="11.5" Padding="12,5" HorizontalAlignment="Right" Click="ImportLlamaDownloadedButton_Click" />
             </Grid>
-            <Border Style="{StaticResource CardStyle}" Padding="20">
+            <Expander x:Name="LlamaEngineExpander" Style="{StaticResource EngineExpanderStyle}" Margin="0,14,0,0" IsExpanded="False">
+                <Expander.Header>
+                    <Border Background="#0C1526" BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="1" CornerRadius="14" Padding="15,12">
+                        <Grid Margin="0,0,24,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Border Width="34" Height="34" CornerRadius="10" Background="#493A1B" VerticalAlignment="Center">
+                                <TextBlock Text="译" Foreground="#FFD28A" FontSize="15" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="Qwen3 文本翻译" FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                                <TextBlock Text="本地文本翻译 · 字幕和语音转译共用 · 模型越大越慢" Margin="0,3,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Border x:Name="LlamaEngineStatusBadge" Grid.Column="2" Margin="12,0,0,0" Padding="9,3" CornerRadius="9" VerticalAlignment="Center" Background="{StaticResource SurfaceRaisedBrush}">
+                                <TextBlock x:Name="LlamaEngineStatus" FontSize="10.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" />
+                            </Border>
+                        </Grid>
+                    </Border>
+                </Expander.Header>
+                <Border Style="{StaticResource CardStyle}" Margin="0,10,0,0" Padding="20">
                 <StackPanel>
-                    <TextBlock Text="Qwen3" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
-                    <TextBlock Text="CPU 可运行；模型越大，质量越高也越慢" Margin="0,4,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
-                    <Border Background="#0C1627" BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="1" CornerRadius="12" Padding="14,12" Margin="0,12,0,0">
+                    <Border Background="#0C1627" BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="1" CornerRadius="12" Padding="14,12" Margin="0,0,0,0">
                         <StackPanel>
                             <TextBlock x:Name="LlamaRuntimeStatus" FontSize="15" FontWeight="SemiBold" />
                             <TextBlock x:Name="LlamaRuntimeDetail" Margin="0,4,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
@@ -253,6 +402,8 @@
                                         Margin="5,0,0,0" Tag="llama" Click="ManualRuntimeDownloadButton_Click" />
                                 <Button Content="导入运行库…" Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="7,4"
                                         Margin="5,0,0,0" Tag="llama" Click="ImportRuntimeButton_Click" />
+                                <Button x:Name="LlamaRuntimeUninstallButton" Content="卸载运行库" Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="7,4"
+                                        Margin="5,0,0,0" Foreground="{StaticResource DangerBrush}" Tag="llama" Click="UninstallRuntimeButton_Click" />
                             </StackPanel>
                             <Expander x:Name="LlamaVersionExpander" Visibility="Collapsed" Margin="0,9,0,0"
                                       Foreground="{StaticResource TextSecondaryBrush}">
@@ -264,11 +415,12 @@
                             </Expander>
                         </StackPanel>
                     </Border>
-                    <TextBlock Text="Qwen3 模型"
+                    <TextBlock Text="Qwen3 翻译模型"
                                Margin="0,15,0,9" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
                     <ItemsControl x:Name="LlamaList" ItemTemplate="{StaticResource ComponentItemTemplate}" />
                 </StackPanel>
-            </Border>
+                </Border>
+            </Expander>
 
             <!-- 大分类：本地语音合成 -->
             <Grid Margin="0,23,0,11">
@@ -299,6 +451,8 @@
                                         FontSize="11.5" Padding="10,5" Margin="8,0,0,0" IsEnabled="False" Click="VoiceboxOpenSettingsButton_Click" />
                                 <Button x:Name="VoiceboxRefreshButton" Content="重新检测" Style="{StaticResource GhostButtonStyle}"
                                         FontSize="11.5" Padding="10,5" Margin="8,0,0,0" Click="VoiceboxRefreshButton_Click" />
+                                <Button x:Name="VoiceboxUninstallButton" Content="卸载 Voicebox" Style="{StaticResource GhostButtonStyle}"
+                                        FontSize="11.5" Padding="10,5" Margin="8,0,0,0" Foreground="{StaticResource DangerBrush}" Click="VoiceboxUninstallButton_Click" />
                             </StackPanel>
                             <TextBlock Margin="0,8,0,0" Style="{StaticResource CaptionStyle}" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"
                                        Text="点击“下载并安装”会从 GitHub 下载 Voicebox 官方最新安装包，校验 SHA-256，然后等你确认后才打开安装程序。安装位置在所选离线引擎目录下 tts\voicebox。" />
@@ -313,15 +467,15 @@
                     <TextBlock Margin="0,9,0,0" Style="{StaticResource CaptionStyle}"
                                Text="• Whisper / Qwen 安装只是把文件放到你的电脑，不会常驻后台；选择离线引擎后，首次识别或翻译才会启动本地进程。" />
                     <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
-                               Text="• Whisper 运行库来自 ggml-org/whisper.cpp 官方发布；Qwen 运行库来自 ggml-org/llama.cpp 官方发布。模型文件来自 Qwen/whisper.cpp 的开源权重。" />
+                               Text="• Whisper 运行库来自 ggml-org/whisper.cpp；Qwen 离线翻译运行库来自 ggml-org/llama.cpp；Qwen3-ASR 运行环境来自 HaujetZhao/Qwen3-ASR-GGUF。模型文件来自 Qwen/whisper.cpp 的开源权重。" />
                     <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
-                               Text="• 模型通过 hf-mirror 镜像优先下载，失败时自动改用 huggingface.co。下载完成后按清单中的大小和 SHA-256 校验，再移动到模型目录。" />
+                               Text="• Whisper / Qwen3 翻译模型优先通过 hf-mirror 下载，失败时自动改用 huggingface.co；Qwen3-ASR 模型从 Qwen3-ASR-GGUF 发布页下载；Qwen3-ASR 运行环境从本项目的 Release 下载。所有压缩包先校验大小和 SHA-256 再解压。" />
                     <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
                                Text="• 也可以点“直接下载”或“导入本地已下载…”选择浏览器下载的模型/运行库。导入前会校验大小和 SHA-256；不会运行你选择的任意程序（Voicebox 安装包除外，且必须由你确认）。" />
                     <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
                                Text="• Voicebox 运行在后台上，第一次启动或加载模型可能较慢；它的模型由 Voicebox 自己下载。A 卡在 Windows 下通常使用 CPU 运行 Voicebox。" />
                     <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
-                               Text="• 离线翻译模型在 CPU 上运行，首次加载会慢几秒；识别与翻译期间电脑会占用更多 CPU 和内存。你可以随时卸载模型。" />
+                               Text="• 离线翻译模型在 CPU 上运行，首次加载会慢几秒；识别与翻译期间电脑会占用更多 CPU 和内存。每个已安装的模型和运行库都可以单独卸载。" />
                 </StackPanel>
             </Border>
         </StackPanel>

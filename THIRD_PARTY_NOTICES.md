@@ -31,6 +31,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 | llama.cpp (b13559 win-cpu-x64 runtime) | Copyright (c) 2023-2024 The ggml authors — https://github.com/ggml-org/llama.cpp | MIT |
 | Whisper ggml model weights | ggml-org/whisper.cpp model releases — https://huggingface.co/ggerganov/whisper.cpp | MIT (as published by the upstream project) |
 | Qwen3 1.7B / 4B GGUF models | Unsloth — https://huggingface.co/unsloth/Qwen3-1.7B-GGUF | Apache-2.0 |
+| Qwen3-ASR 0.6B / 1.7B GGUF models | Qwen3-ASR-GGUF — https://github.com/HaujetZhao/Qwen3-ASR-GGUF | Apache-2.0 (model weights; as published by upstream) |
+| Qwen3-ASR-GGUF runtime bundle (Python 3.10, qwen_asr_gguf, ONNX Runtime, llama.cpp and dependencies) | HaujetZhao/Qwen3-ASR-GGUF — https://github.com/HaujetZhao/Qwen3-ASR-GGUF | Upstream component licenses apply; see the upstream project and bundled package metadata |
 
 ## Services and system components / 服务和系统组件
 

@@ -9,7 +9,7 @@
     <RootNamespace>Yuyi.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
-    <Version>1.36.0</Version>
+    <Version>1.37.0</Version>
     <Product>语译</Product>
     <AssemblyTitle>语译</AssemblyTitle>
     <Description>按进程采集游戏声音显示双语字幕，并把麦克风语音翻译成译文语音的 Windows 工具</Description>

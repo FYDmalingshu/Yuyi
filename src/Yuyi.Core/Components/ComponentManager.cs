@@ -45,6 +45,12 @@ public static class ComponentManager
     public static bool IsLlamaModelInstalled(LlamaModelSpec spec) =>
         File.Exists(Path.Combine(LocalEngineLocator.LlamaModelsDirectory, spec.FileName));
 
+    public static bool IsQwenAsrModelInstalled(QwenAsrModelSpec spec) =>
+        LocalEngineLocator.IsQwenAsrModelInstalled(spec);
+
+    public static string GetQwenAsrModelArchivePath(QwenAsrModelSpec spec) =>
+        Path.Combine(AppPaths.TempDirectory, $"qwen3-asr-{spec.FolderName}.zip");
+
     public static async Task InstallWhisperAsync(WhisperModelSpec spec, IProgress<ComponentProgress>? progress, CancellationToken cancellationToken, bool forceDownload = false)
     {
         await InstallGate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -122,6 +128,115 @@ public static class ComponentManager
             }
 
             progress?.Report(new ComponentProgress("完成", spec.SizeBytes, spec.SizeBytes, 1, $"{spec.DisplayName} 已安装，可离线使用"));
+        }
+        finally
+        {
+            InstallGate.Release();
+        }
+    }
+
+    public static async Task InstallQwenAsrRuntimeAsync(QwenAsrRuntimeSpec spec, IProgress<ComponentProgress>? progress, CancellationToken cancellationToken, bool forceDownload = false)
+    {
+        await InstallGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await InstallQwenAsrRuntimeCoreAsync(progress, cancellationToken, forceDownload).ConfigureAwait(false);
+            progress?.Report(new ComponentProgress("完成", spec.SizeBytes, spec.SizeBytes, 1, "Qwen3-ASR 运行环境已安装"));
+        }
+        finally
+        {
+            InstallGate.Release();
+        }
+    }
+
+    public static async Task InstallQwenAsrModelAsync(QwenAsrModelSpec spec, IProgress<ComponentProgress>? progress, CancellationToken cancellationToken, bool forceDownload = false)
+    {
+        await InstallGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!LocalEngineLocator.IsQwenAsrRuntimeInstalled)
+                await InstallQwenAsrRuntimeCoreAsync(progress, cancellationToken, false).ConfigureAwait(false);
+
+            var target = LocalEngineLocator.QwenAsrModelDirectory(spec.FolderName);
+            if (!LocalEngineLocator.IsQwenAsrModelInstalled(spec) || forceDownload)
+            {
+                var archive = GetQwenAsrModelArchivePath(spec);
+                Directory.CreateDirectory(AppPaths.TempDirectory);
+                await DownloadFileAsync(
+                    $"{spec.DisplayName} 模型",
+                    new[] { spec.DownloadUrl },
+                    archive,
+                    spec.SizeBytes,
+                    spec.Sha256,
+                    progress,
+                    cancellationToken).ConfigureAwait(false);
+                await InstallDirectoryArchiveAsync(
+                    $"{spec.DisplayName} 模型",
+                    archive,
+                    spec.SizeBytes,
+                    spec.Sha256,
+                    FindQwenAsrModelRoot,
+                    target,
+                    progress,
+                    cancellationToken).ConfigureAwait(false);
+                if (!LocalEngineLocator.IsQwenAsrModelInstalled(spec))
+                    throw new InvalidDataException($"{spec.DisplayName} 的模型文件不完整，请重新下载。");
+                TryDeleteFile(archive);
+                TryDeleteFile(archive + ".part");
+                AppLog.Info(forceDownload ? $"repaired optional qwen3-asr model {spec.FolderName}" : $"installed optional qwen3-asr model {spec.FolderName}");
+            }
+
+            var size = LocalEngineLocator.IsQwenAsrRuntimeInstalled ? spec.SizeBytes : 0;
+            var detail = LocalEngineLocator.IsQwenAsrRuntimeInstalled
+                ? $"{spec.DisplayName} 已安装，可离线使用"
+                : $"{spec.DisplayName} 已安装；Qwen3-ASR 运行环境尚未就绪，请补装运行环境。";
+            progress?.Report(new ComponentProgress("完成", size, size, 1, detail));
+        }
+        finally
+        {
+            InstallGate.Release();
+        }
+    }
+
+    public static async Task ImportQwenAsrRuntimeAsync(string zipPath, IProgress<ComponentProgress>? progress, CancellationToken cancellationToken)
+    {
+        await InstallGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await InstallDirectoryArchiveAsync(
+                "Qwen3-ASR 运行环境",
+                zipPath,
+                OfflineEngineCatalog.QwenAsrRuntimeZipBytes,
+                OfflineEngineCatalog.QwenAsrRuntimeSha256,
+                FindQwenAsrRuntimeRoot,
+                LocalEngineLocator.QwenAsrRuntimeDirectory,
+                progress,
+                cancellationToken).ConfigureAwait(false);
+            if (!LocalEngineLocator.IsQwenAsrRuntimeInstalled)
+                throw new InvalidDataException("Qwen3-ASR 运行环境文件不完整，请重新下载。");
+        }
+        finally
+        {
+            InstallGate.Release();
+        }
+    }
+
+    public static async Task ImportQwenAsrModelAsync(QwenAsrModelSpec spec, string zipPath, IProgress<ComponentProgress>? progress, CancellationToken cancellationToken)
+    {
+        await InstallGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await InstallDirectoryArchiveAsync(
+                $"{spec.DisplayName} 模型",
+                zipPath,
+                spec.SizeBytes,
+                spec.Sha256,
+                FindQwenAsrModelRoot,
+                LocalEngineLocator.QwenAsrModelDirectory(spec.FolderName),
+                progress,
+                cancellationToken).ConfigureAwait(false);
+            if (!LocalEngineLocator.IsQwenAsrModelInstalled(spec))
+                throw new InvalidDataException($"{spec.DisplayName} 的模型文件不完整，请重新下载。");
         }
         finally
         {
@@ -252,6 +367,18 @@ public static class ComponentManager
         return TryRemoveModel(Path.Combine(LocalEngineLocator.LlamaModelsDirectory, spec.FileName), out message);
     }
 
+    public static bool UninstallWhisperRuntime(out string message) =>
+        TryRemoveDirectory(LocalEngineLocator.WhisperRuntimeDirectory, "Whisper 运行库", out message);
+
+    public static bool UninstallLlamaRuntime(out string message) =>
+        TryRemoveDirectory(LocalEngineLocator.LlamaRuntimeDirectory, "Qwen 离线翻译运行库", out message);
+
+    public static bool UninstallQwenAsrRuntime(out string message) =>
+        TryRemoveDirectory(LocalEngineLocator.QwenAsrRuntimeDirectory, "Qwen3-ASR 运行环境", out message);
+
+    public static bool UninstallQwenAsrModel(QwenAsrModelSpec spec, out string message) =>
+        TryRemoveDirectory(LocalEngineLocator.QwenAsrModelDirectory(spec.FolderName), $"{spec.DisplayName} 模型", out message);
+
     private static bool TryRemoveModel(string path, out string message)
     {
         try
@@ -269,6 +396,27 @@ public static class ComponentManager
         catch (Exception ex)
         {
             message = "卸载失败，可能正被本地引擎使用。请先关闭字幕监听或语音转译模块，再重试。" + ex.Message;
+            return false;
+        }
+    }
+
+    private static bool TryRemoveDirectory(string path, string label, out string message)
+    {
+        try
+        {
+            if (!Directory.Exists(path))
+            {
+                message = label + "已经不在磁盘上。";
+                return true;
+            }
+
+            Directory.Delete(path, recursive: true);
+            message = "已卸载" + label + "并释放磁盘空间。";
+            return true;
+        }
+        catch (Exception ex)
+        {
+            message = label + "卸载失败，可能正被本地引擎使用。请先停止字幕监听并关闭语音转译，再重试。" + ex.Message;
             return false;
         }
     }
@@ -304,6 +452,121 @@ public static class ComponentManager
         {
             TryDeleteFile(staging);
             InstallGate.Release();
+        }
+    }
+
+    private static async Task InstallQwenAsrRuntimeCoreAsync(IProgress<ComponentProgress>? progress, CancellationToken cancellationToken, bool forceDownload)
+    {
+        if (LocalEngineLocator.IsQwenAsrRuntimeInstalled && !forceDownload) return;
+        var spec = OfflineEngineCatalog.QwenAsrRuntime;
+        var zipPath = Path.Combine(AppPaths.TempDirectory, $"qwen3-asr-runtime-{Guid.NewGuid():N}.zip");
+        Directory.CreateDirectory(AppPaths.TempDirectory);
+        try
+        {
+            await DownloadFileAsync(
+                "Qwen3-ASR 运行环境",
+                new[] { spec.DownloadUrl },
+                zipPath,
+                spec.SizeBytes,
+                spec.Sha256,
+                progress,
+                cancellationToken).ConfigureAwait(false);
+            await InstallDirectoryArchiveAsync(
+                "Qwen3-ASR 运行环境",
+                zipPath,
+                spec.SizeBytes,
+                spec.Sha256,
+                FindQwenAsrRuntimeRoot,
+                LocalEngineLocator.QwenAsrRuntimeDirectory,
+                progress,
+                cancellationToken).ConfigureAwait(false);
+            if (!LocalEngineLocator.IsQwenAsrRuntimeInstalled)
+                throw new InvalidDataException("Qwen3-ASR 运行环境文件不完整，请重新下载。");
+            AppLog.Info("installed optional qwen3-asr runtime");
+        }
+        finally
+        {
+            TryDeleteFile(zipPath);
+            TryDeleteFile(zipPath + ".part");
+        }
+    }
+
+    private static async Task InstallDirectoryArchiveAsync(
+        string label,
+        string zipPath,
+        long expectedBytes,
+        string expectedSha256,
+        Func<string, string?> findRoot,
+        string targetDirectory,
+        IProgress<ComponentProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        await VerifyFileAsync(label, zipPath, expectedBytes, expectedSha256, progress, cancellationToken).ConfigureAwait(false);
+        var id = Guid.NewGuid().ToString("N");
+        var extractDir = Path.Combine(AppPaths.TempDirectory, $"extract-dir-{id}");
+        var parent = Path.GetDirectoryName(targetDirectory)!;
+        var staging = Path.Combine(parent, $".staging-{id}");
+        Directory.CreateDirectory(AppPaths.TempDirectory);
+        Directory.CreateDirectory(parent);
+        try
+        {
+            progress?.Report(new ComponentProgress("解压 " + label, expectedBytes, expectedBytes, 0.98, "正在准备文件…"));
+            ZipFile.ExtractToDirectory(zipPath, extractDir, overwriteFiles: true);
+            var sourceRoot = findRoot(extractDir) ?? throw new InvalidDataException("压缩包里找不到所需的运行文件或模型文件。");
+            CopyDirectory(sourceRoot, staging);
+            try
+            {
+                if (Directory.Exists(targetDirectory)) Directory.Delete(targetDirectory, recursive: true);
+                Directory.Move(staging, targetDirectory);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new ProviderException("无法替换离线文件，可能它正在运行。请先停止字幕监听并关闭语音转译，再重试。", null, ex);
+            }
+
+            progress?.Report(new ComponentProgress("完成", expectedBytes, expectedBytes, 1, label + " 已安装"));
+        }
+        finally
+        {
+            TryDeleteDirectory(extractDir);
+            TryDeleteDirectory(staging);
+        }
+    }
+
+    private static string? FindQwenAsrRuntimeRoot(string extractDirectory)
+    {
+        foreach (var candidate in SelfAndDescendants(extractDirectory))
+        {
+            if (LocalQwenAsrSttProvider.IsRuntimeDirectoryValid(candidate)) return candidate;
+        }
+        return null;
+    }
+
+    private static string? FindQwenAsrModelRoot(string extractDirectory)
+    {
+        foreach (var candidate in SelfAndDescendants(extractDirectory))
+        {
+            if (LocalQwenAsrSttProvider.IsModelDirectoryValid(candidate)) return candidate;
+        }
+        return null;
+    }
+
+    private static IEnumerable<string> SelfAndDescendants(string directory)
+    {
+        yield return directory;
+        foreach (var child in Directory.EnumerateDirectories(directory, "*", SearchOption.AllDirectories)) yield return child;
+    }
+
+    private static void CopyDirectory(string source, string target)
+    {
+        Directory.CreateDirectory(target);
+        foreach (var file in Directory.EnumerateFiles(source))
+        {
+            File.Copy(file, Path.Combine(target, Path.GetFileName(file)), overwrite: true);
+        }
+        foreach (var child in Directory.EnumerateDirectories(source))
+        {
+            CopyDirectory(child, Path.Combine(target, Path.GetFileName(child)));
         }
     }
 

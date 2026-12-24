@@ -346,6 +346,40 @@ public static class VoiceboxService
         return null;
     }
 
+    /// <summary>Opens Voicebox's own Windows uninstaller; 语译 never silently removes the external app.</summary>
+    public static bool TryOpenUninstaller(out string message)
+    {
+        try
+        {
+            foreach (var root in new[] { Registry.CurrentUser, Registry.LocalMachine })
+            {
+                using var uninstall = root.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall");
+                if (uninstall is null) continue;
+                foreach (var subName in uninstall.GetSubKeyNames())
+                {
+                    using var sub = uninstall.OpenSubKey(subName);
+                    if (sub is null) continue;
+                    var display = sub.GetValue("DisplayName") as string ?? "";
+                    if (!display.Contains("Voicebox", StringComparison.OrdinalIgnoreCase)) continue;
+                    var command = (sub.GetValue("UninstallString") as string
+                                   ?? sub.GetValue("QuietUninstallString") as string
+                                   ?? "").Trim();
+                    if (command.Length == 0) continue;
+                    Process.Start(new ProcessStartInfo(command) { UseShellExecute = true });
+                    message = "已打开 Voicebox 自己的卸载程序，请按它的向导完成卸载。";
+                    return true;
+                }
+            }
+            message = "没有找到 Voicebox 的系统卸载入口。它可能没有通过安装程序安装，请到 Voicebox 自己的目录或 Windows“已安装的应用”里处理。";
+            return false;
+        }
+        catch (Exception ex)
+        {
+            message = "无法打开 Voicebox 卸载程序：" + ex.Message;
+            return false;
+        }
+    }
+
     /// <summary>Brings an already running Voicebox to the foreground, or starts the installed application.</summary>
     public static bool TryOpenSettings(VoiceSettings settings, out string message)
     {

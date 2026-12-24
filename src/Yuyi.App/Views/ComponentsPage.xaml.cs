@@ -52,11 +52,13 @@ public partial class ComponentsPage : UserControl
 {
     private readonly ObservableCollection<ComponentItemVm> _whisperItems = new();
     private readonly ObservableCollection<ComponentItemVm> _llamaItems = new();
+    private readonly ObservableCollection<ComponentItemVm> _qwenAsrItems = new();
     private bool _busy;
     private CancellationTokenSource? _downloadCts;
     private bool _migrationReminderDismissed;
     private bool _isDownloadingModel;
     private bool _discardPartialOnCancel;
+    private bool _engineExpansionInitialized;
     private List<RuntimeLatestRelease> _whisperRuntimeVersions = new();
     private List<RuntimeLatestRelease> _llamaRuntimeVersions = new();
     private readonly HashSet<string> _queuedValidations = new(StringComparer.OrdinalIgnoreCase);
@@ -67,6 +69,7 @@ public partial class ComponentsPage : UserControl
         InitializeComponent();
         WhisperList.ItemsSource = _whisperItems;
         LlamaList.ItemsSource = _llamaItems;
+        QwenAsrList.ItemsSource = _qwenAsrItems;
         RefreshView();
     }
 
@@ -298,8 +301,13 @@ public partial class ComponentsPage : UserControl
     {
         var whisperRuntime = LocalEngineLocator.IsWhisperRuntimeInstalled;
         var llamaRuntime = LocalEngineLocator.IsLlamaRuntimeInstalled;
+        var qwenAsrRuntime = LocalEngineLocator.IsQwenAsrRuntimeInstalled;
+        var whisperRuntimeExists = Directory.Exists(LocalEngineLocator.WhisperRuntimeDirectory);
+        var llamaRuntimeExists = Directory.Exists(LocalEngineLocator.LlamaRuntimeDirectory);
+        var qwenAsrRuntimeExists = Directory.Exists(LocalEngineLocator.QwenAsrRuntimeDirectory);
         var whisperInstalled = LocalEngineLocator.GetInstalledWhisperModels();
         var llamaInstalled = LocalEngineLocator.GetInstalledLlamaModels();
+        var qwenAsrInstalled = LocalEngineLocator.GetInstalledQwenAsrModels();
 
         WhisperRuntimeStatus.Text = whisperRuntime ? "运行库已就绪" : "未安装运行库";
         WhisperRuntimeStatus.Foreground = (Brush)FindResource(whisperRuntime ? "SuccessBrush" : "TextSecondaryBrush");
@@ -313,11 +321,33 @@ public partial class ComponentsPage : UserControl
             ? $"{CurrentLlamaRuntimeLabel()} · 检测到 {llamaInstalled.Count} 个模型文件"
             : "选择下方任意 Qwen 模型时会一并下载官方 llama.cpp CPU 运行库。模型目录：" + LocalEngineLocator.LlamaModelsDirectory;
 
+        WhisperRuntimeUninstallButton.Visibility = whisperRuntimeExists ? Visibility.Visible : Visibility.Collapsed;
+        LlamaRuntimeUninstallButton.Visibility = llamaRuntimeExists ? Visibility.Visible : Visibility.Collapsed;
+
+        QwenAsrRuntimeStatus.Text = qwenAsrRuntime ? "运行环境已就绪" : (qwenAsrRuntimeExists ? "运行环境不完整" : "未安装运行环境");
+        QwenAsrRuntimeStatus.Foreground = (Brush)FindResource(qwenAsrRuntime ? "SuccessBrush" : (qwenAsrRuntimeExists ? "WarningBrush" : "TextSecondaryBrush"));
+        QwenAsrRuntimeDetail.Text = qwenAsrRuntime
+            ? $"{OfflineEngineCatalog.QwenAsrRuntimeVersion} · 检测到 {qwenAsrInstalled.Count} 个模型 · {LocalEngineLocator.QwenAsrRuntimeDirectory}"
+            : (qwenAsrRuntimeExists
+                ? "运行环境目录存在，但文件不完整；可以“重新下载/修复”或卸载后重装。"
+                : $"需要单独下载约 143 MB 的运行环境和至少一个模型。目录：{LocalEngineLocator.QwenAsrRootDirectory}");
+        QwenAsrRuntimeDownloadButton.Content = qwenAsrRuntimeExists ? "重新下载/修复" : "下载并安装";
+        QwenAsrRuntimeUninstallButton.Visibility = qwenAsrRuntimeExists ? Visibility.Visible : Visibility.Collapsed;
+
+        ApplyEngineHeaderStatus(WhisperEngineStatus, WhisperEngineStatusBadge, whisperInstalled.Count, whisperRuntime, whisperRuntimeExists, "运行库");
+        ApplyEngineHeaderStatus(QwenAsrEngineStatus, QwenAsrEngineStatusBadge, qwenAsrInstalled.Count, qwenAsrRuntime, qwenAsrRuntimeExists, "运行环境");
+        ApplyEngineHeaderStatus(LlamaEngineStatus, LlamaEngineStatusBadge, llamaInstalled.Count, llamaRuntime, llamaRuntimeExists, "运行库");
+
         var s = AppServices.Settings.Subtitle;
+        var v = VoiceModuleServices.Settings;
         var activeWhisper = LocalEngineLocator.ResolveWhisperModel(s.SttConfigs["local-whisper"].Model);
         var activeLlama = LocalEngineLocator.ResolveLlamaModel(s.TranslationConfigs["local-llm"].Model);
         var selectedWhisper = s.SelectedSttEngine.Equals("local-whisper", StringComparison.OrdinalIgnoreCase);
         var selectedLlama = s.SelectedTranslationEngine.Equals("local-llm", StringComparison.OrdinalIgnoreCase);
+        var selectedWhisperAny = selectedWhisper || v.SelectedSttEngine.Equals("local-whisper", StringComparison.OrdinalIgnoreCase);
+        var selectedLlamaAny = selectedLlama || v.SelectedTranslationEngine.Equals("local-llm", StringComparison.OrdinalIgnoreCase);
+        var selectedQwenAsrAny = s.SelectedSttEngine.Equals("local-qwen3-asr", StringComparison.OrdinalIgnoreCase) ||
+                                v.SelectedSttEngine.Equals("local-qwen3-asr", StringComparison.OrdinalIgnoreCase);
 
         var validationPaths = new List<string>();
         _whisperItems.Clear();
@@ -336,8 +366,8 @@ public partial class ComponentsPage : UserControl
             var needsRepair = false;
             if (!installed) { state = "未安装"; bgKey = "SurfaceRaisedBrush"; fgKey = "TextSecondaryBrush"; installLabel = "下载并安装"; installVisibility = Visibility.Visible; installedVisibility = Visibility.Collapsed; }
             else if (pending) { state = "正在校验…"; bgKey = "AccentSoftBrush"; fgKey = "AccentBrush"; installLabel = "正在校验"; installVisibility = Visibility.Collapsed; installedVisibility = Visibility.Visible; }
-            else if (corrupt) { state = "文件损坏"; bgKey = "WarningSoftBrush"; fgKey = "WarningBrush"; installLabel = "重新下载/修复"; installVisibility = Visibility.Visible; installedVisibility = Visibility.Collapsed; needsRepair = true; }
-            else if (!whisperRuntime) { state = "缺少运行库"; bgKey = "WarningSoftBrush"; fgKey = "WarningBrush"; installLabel = "补装运行库"; installVisibility = Visibility.Visible; installedVisibility = Visibility.Collapsed; }
+            else if (corrupt) { state = "文件损坏"; bgKey = "WarningSoftBrush"; fgKey = "WarningBrush"; installLabel = "重新下载/修复"; installVisibility = Visibility.Visible; installedVisibility = Visibility.Visible; needsRepair = true; }
+            else if (!whisperRuntime) { state = "缺少运行库"; bgKey = "WarningSoftBrush"; fgKey = "WarningBrush"; installLabel = "补装运行库"; installVisibility = Visibility.Visible; installedVisibility = Visibility.Visible; }
             else { state = "已安装"; bgKey = "SuccessSoftBrush"; fgKey = "SuccessBrush"; installLabel = "已安装"; installVisibility = Visibility.Collapsed; installedVisibility = Visibility.Visible; }
             _whisperItems.Add(new ComponentItemVm
             {
@@ -398,8 +428,8 @@ public partial class ComponentsPage : UserControl
             var needsRepair = false;
             if (!installed) { state = "未安装"; bgKey = "SurfaceRaisedBrush"; fgKey = "TextSecondaryBrush"; installLabel = "下载并安装"; installVisibility = Visibility.Visible; installedVisibility = Visibility.Collapsed; }
             else if (pending) { state = "正在校验…"; bgKey = "AccentSoftBrush"; fgKey = "AccentBrush"; installLabel = "正在校验"; installVisibility = Visibility.Collapsed; installedVisibility = Visibility.Visible; }
-            else if (corrupt) { state = "文件损坏"; bgKey = "WarningSoftBrush"; fgKey = "WarningBrush"; installLabel = "重新下载/修复"; installVisibility = Visibility.Visible; installedVisibility = Visibility.Collapsed; needsRepair = true; }
-            else if (!llamaRuntime) { state = "缺少运行库"; bgKey = "WarningSoftBrush"; fgKey = "WarningBrush"; installLabel = "补装运行库"; installVisibility = Visibility.Visible; installedVisibility = Visibility.Collapsed; }
+            else if (corrupt) { state = "文件损坏"; bgKey = "WarningSoftBrush"; fgKey = "WarningBrush"; installLabel = "重新下载/修复"; installVisibility = Visibility.Visible; installedVisibility = Visibility.Visible; needsRepair = true; }
+            else if (!llamaRuntime) { state = "缺少运行库"; bgKey = "WarningSoftBrush"; fgKey = "WarningBrush"; installLabel = "补装运行库"; installVisibility = Visibility.Visible; installedVisibility = Visibility.Visible; }
             else { state = "已安装"; bgKey = "SuccessSoftBrush"; fgKey = "SuccessBrush"; installLabel = "已安装"; installVisibility = Visibility.Collapsed; installedVisibility = Visibility.Visible; }
             _llamaItems.Add(new ComponentItemVm
             {
@@ -444,7 +474,63 @@ public partial class ComponentsPage : UserControl
             });
         }
 
-        var allItems = _whisperItems.Concat(_llamaItems).ToList();
+        _qwenAsrItems.Clear();
+        foreach (var spec in OfflineEngineCatalog.QwenAsrModels)
+        {
+            var modelDirectory = LocalEngineLocator.QwenAsrModelDirectory(spec.FolderName);
+            var exists = Directory.Exists(modelDirectory);
+            var installed = LocalEngineLocator.IsQwenAsrModelInstalled(spec);
+            var corrupt = exists && !installed;
+            var isCurrent = s.SelectedSttEngine.Equals("local-qwen3-asr", StringComparison.OrdinalIgnoreCase) &&
+                            LocalEngineLocator.ResolveQwenAsrModel(s.SttConfigs["local-qwen3-asr"].Model) is { } currentModel &&
+                            OfflineEnginePaths.PathsEqual(currentModel, modelDirectory);
+            string state, bgKey, fgKey, installLabel;
+            Visibility installVisibility, installedVisibility;
+            var needsRepair = false;
+            if (!exists)
+            {
+                state = "未安装"; bgKey = "SurfaceRaisedBrush"; fgKey = "TextSecondaryBrush";
+                installLabel = "下载并安装"; installVisibility = Visibility.Visible; installedVisibility = Visibility.Collapsed;
+            }
+            else if (corrupt)
+            {
+                state = "文件损坏"; bgKey = "WarningSoftBrush"; fgKey = "WarningBrush";
+                installLabel = "重新下载/修复"; installVisibility = Visibility.Visible; installedVisibility = Visibility.Visible; needsRepair = true;
+            }
+            else if (!qwenAsrRuntime)
+            {
+                state = "缺少运行库"; bgKey = "WarningSoftBrush"; fgKey = "WarningBrush";
+                installLabel = "补装运行库"; installVisibility = Visibility.Visible; installedVisibility = Visibility.Visible;
+            }
+            else
+            {
+                state = "已安装"; bgKey = "SuccessSoftBrush"; fgKey = "SuccessBrush";
+                installLabel = "已安装"; installVisibility = Visibility.Collapsed; installedVisibility = Visibility.Visible;
+            }
+
+            var installSize = spec.Files.Sum(x => x.SizeBytes);
+            _qwenAsrItems.Add(new ComponentItemVm
+            {
+                Kind = "qwen-asr",
+                FileName = spec.FolderName,
+                DisplayName = spec.DisplayName,
+                Description = corrupt
+                    ? spec.Description + " 当前模型文件不完整或已损坏，请重新下载/修复，或卸载。"
+                    : spec.Description,
+                SizeText = $"下载包 {ComponentProgress.FormatBytes(spec.SizeBytes)} · 安装后约 {ComponentProgress.FormatBytes(installSize)}",
+                StateLabel = state,
+                StateBackground = (Brush)FindResource(bgKey),
+                StateForeground = (Brush)FindResource(fgKey),
+                InstallLabel = installLabel,
+                InstallVisibility = installVisibility,
+                InstalledVisibility = installedVisibility,
+                NeedsRepair = needsRepair,
+                SetDefaultLabel = isCurrent ? "当前 Qwen 识别" : "使用这个 Qwen 模型",
+                CanSetDefault = installed && !isCurrent,
+            });
+        }
+
+        var allItems = _whisperItems.Concat(_llamaItems).Concat(_qwenAsrItems).ToList();
         var readyCount = allItems.Count(x => x.StateLabel is "已安装" or "自定义 · 未验证");
         var customCount = allItems.Count(x => x.IsCustom);
         var damagedCount = allItems.Count(x => x.NeedsRepair);
@@ -458,9 +544,55 @@ public partial class ComponentsPage : UserControl
         message += " 同一时间只使用你选择的那个引擎。";
         DetectionMessage.Text = message;
         DetectionMessage.Foreground = (Brush)FindResource(readyCount == 0 && pendingCount == 0 ? "TextMutedBrush" : "TextSecondaryBrush");
+        if (!_engineExpansionInitialized)
+        {
+            WhisperEngineExpander.IsExpanded = whisperInstalled.Count > 0 || selectedWhisperAny;
+            QwenAsrEngineExpander.IsExpanded = qwenAsrInstalled.Count > 0 || selectedQwenAsrAny;
+            LlamaEngineExpander.IsExpanded = llamaInstalled.Count > 0 || selectedLlamaAny;
+            _engineExpansionInitialized = true;
+        }
         UpdateEngineDirectoryUi();
         if (validationPaths.Count > 0) _ = ValidateModelsAsync(validationPaths);
         _ = RefreshVoiceboxStatusAsync();
+    }
+
+    private void ApplyEngineHeaderStatus(TextBlock text, Border badge, int installedModels, bool runtimeReady, bool runtimeExists, string runtimeName)
+    {
+        string label, backgroundKey, foregroundKey;
+        if (installedModels > 0 && runtimeReady)
+        {
+            label = $"已安装 {installedModels} 个模型";
+            backgroundKey = "SuccessSoftBrush";
+            foregroundKey = "SuccessBrush";
+        }
+        else if (installedModels > 0)
+        {
+            label = "缺少" + runtimeName;
+            backgroundKey = "WarningSoftBrush";
+            foregroundKey = "WarningBrush";
+        }
+        else if (runtimeReady)
+        {
+            label = runtimeName + "已就绪";
+            backgroundKey = "SuccessSoftBrush";
+            foregroundKey = "SuccessBrush";
+        }
+        else if (runtimeExists)
+        {
+            label = runtimeName + "不完整";
+            backgroundKey = "WarningSoftBrush";
+            foregroundKey = "WarningBrush";
+        }
+        else
+        {
+            label = "未安装";
+            backgroundKey = "SurfaceRaisedBrush";
+            foregroundKey = "TextSecondaryBrush";
+        }
+
+        text.Text = label;
+        text.Foreground = (Brush)FindResource(foregroundKey);
+        badge.Background = (Brush)FindResource(backgroundKey);
     }
 
     private async Task ValidateModelsAsync(IReadOnlyList<string> paths)
@@ -676,6 +808,22 @@ public partial class ComponentsPage : UserControl
         }
     }
 
+    private void VoiceboxUninstallButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            ShowMessage("当前有下载或导入任务，请等它结束再操作 Voicebox。", true);
+            return;
+        }
+        var confirm = MessageBox.Show(
+            "将打开 Voicebox 自己的卸载程序。卸载由 Voicebox 的安装向导处理，语译不会静默删除它。\n\n继续吗？",
+            "卸载 Voicebox", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (confirm != MessageBoxResult.Yes) return;
+        var ok = VoiceboxService.TryOpenUninstaller(out var message);
+        ShowMessage(message, !ok);
+        _ = RefreshVoiceboxStatusAsync();
+    }
+
     private void VoiceboxOpenSettingsButton_Click(object sender, RoutedEventArgs e)
     {
         var ok = VoiceboxService.TryOpenSettings(VoiceModuleServices.Settings, out var message);
@@ -723,7 +871,7 @@ public partial class ComponentsPage : UserControl
         }
         else
         {
-            EngineDirectoryHint.Text = "默认目录位于语译程序文件夹内：删除整个语译文件夹时，离线模型和运行库会一起删除。设置和密钥仍保存在 userdata。模型在 models\\whisper 与 models\\llm，运行库在 runtimes 下。";
+            EngineDirectoryHint.Text = "默认目录位于语译程序文件夹内：删除整个语译文件夹时，离线模型和运行库会一起删除。设置和密钥仍保存在 userdata。Whisper/llama 模型在 models 下，运行库在 runtimes 下；Qwen3-ASR 的 py310 和 models 在 qwen3-asr 下。";
         }
     }
 
@@ -879,33 +1027,61 @@ public partial class ComponentsPage : UserControl
     private void ManualDownloadButton_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is not ComponentItemVm item) return;
-        var url = item.Kind == "whisper"
-            ? OfflineEngineCatalog.WhisperModels.FirstOrDefault(x => x.FileName == item.FileName)?.DownloadUrl
-            : OfflineEngineCatalog.LlamaModels.FirstOrDefault(x => x.FileName == item.FileName)?.DownloadUrl;
+        var url = item.Kind switch
+        {
+            "whisper" => OfflineEngineCatalog.WhisperModels.FirstOrDefault(x => x.FileName == item.FileName)?.DownloadUrl,
+            "qwen-asr" => OfflineEngineCatalog.QwenAsrModels.FirstOrDefault(x => x.FolderName == item.FileName)?.DownloadUrl,
+            _ => OfflineEngineCatalog.LlamaModels.FirstOrDefault(x => x.FileName == item.FileName)?.DownloadUrl,
+        };
         OpenDownloadPage(url ?? "", item.DisplayName + " 下载地址");
     }
 
     private void OpenModelOfficialPage_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is not ComponentItemVm item) return;
-        var url = item.Kind == "whisper"
-            ? OfflineEngineCatalog.WhisperModels.FirstOrDefault(x => x.FileName == item.FileName)?.PageUrl
-            : OfflineEngineCatalog.LlamaModels.FirstOrDefault(x => x.FileName == item.FileName)?.PageUrl;
+        var url = item.Kind switch
+        {
+            "whisper" => OfflineEngineCatalog.WhisperModels.FirstOrDefault(x => x.FileName == item.FileName)?.PageUrl,
+            "qwen-asr" => OfflineEngineCatalog.QwenAsrModels.FirstOrDefault(x => x.FolderName == item.FileName)?.PageUrl,
+            _ => OfflineEngineCatalog.LlamaModels.FirstOrDefault(x => x.FileName == item.FileName)?.PageUrl,
+        };
         OpenDownloadPage(url ?? "", item.DisplayName + " 官方页面");
     }
 
     private void ManualRuntimeDownloadButton_Click(object sender, RoutedEventArgs e)
     {
         var kind = (sender as FrameworkElement)?.Tag as string;
-        var url = kind == "whisper" ? OfflineEngineCatalog.WhisperRuntimeUrl : OfflineEngineCatalog.LlamaRuntimeUrl;
-        OpenDownloadPage(url, kind == "whisper" ? "Whisper 运行库下载地址" : "llama.cpp 运行库下载地址");
+        var url = kind switch
+        {
+            "qwen-asr" => OfflineEngineCatalog.QwenAsrRuntimeUrl,
+            "whisper" => OfflineEngineCatalog.WhisperRuntimeUrl,
+            _ => OfflineEngineCatalog.LlamaRuntimeUrl,
+        };
+        var label = kind switch
+        {
+            "qwen-asr" => "Qwen3-ASR 运行环境下载地址",
+            "whisper" => "Whisper 运行库下载地址",
+            _ => "llama.cpp 运行库下载地址",
+        };
+        OpenDownloadPage(url, label);
     }
 
     private void OpenRuntimeOfficialPage_Click(object sender, RoutedEventArgs e)
     {
         var kind = (sender as FrameworkElement)?.Tag as string;
-        var url = kind == "whisper" ? OfflineEngineCatalog.WhisperRuntimePageUrl : OfflineEngineCatalog.LlamaRuntimePageUrl;
-        OpenDownloadPage(url, kind == "whisper" ? "whisper.cpp 官方发布页" : "llama.cpp 官方发布页");
+        var url = kind switch
+        {
+            "qwen-asr" => OfflineEngineCatalog.QwenAsrRuntimePageUrl,
+            "whisper" => OfflineEngineCatalog.WhisperRuntimePageUrl,
+            _ => OfflineEngineCatalog.LlamaRuntimePageUrl,
+        };
+        var label = kind switch
+        {
+            "qwen-asr" => "Qwen3-ASR 官方项目页",
+            "whisper" => "whisper.cpp 官方发布页",
+            _ => "llama.cpp 官方发布页",
+        };
+        OpenDownloadPage(url, label);
     }
 
     private void OpenDownloadPage(string url, string label)
@@ -940,9 +1116,12 @@ public partial class ComponentsPage : UserControl
             Title = "选择已下载的“" + item.DisplayName + "”模型文件",
             CheckFileExists = true,
             Multiselect = false,
-            Filter = item.Kind == "whisper"
-                ? "Whisper 模型 (*.bin)|*.bin|所有文件 (*.*)|*.*"
-                : "Qwen 模型 (*.gguf)|*.gguf|所有文件 (*.*)|*.*",
+            Filter = item.Kind switch
+            {
+                "whisper" => "Whisper 模型 (*.bin)|*.bin|所有文件 (*.*)|*.*",
+                "qwen-asr" => "Qwen3-ASR 模型压缩包 (*.zip)|*.zip|所有文件 (*.*)|*.*",
+                _ => "Qwen 模型 (*.gguf)|*.gguf|所有文件 (*.*)|*.*",
+            },
         };
         if (dialog.ShowDialog() != true) return;
         await RunModelImportAsync(item, dialog.FileName);
@@ -950,7 +1129,12 @@ public partial class ComponentsPage : UserControl
 
     private async Task RunModelImportAsync(ComponentItemVm item, string sourcePath)
     {
-        BeginImportUi(item.Kind == "whisper" ? "导入 Whisper 离线识别模型" : "导入 Qwen 离线翻译模型",
+        BeginImportUi(item.Kind switch
+            {
+                "whisper" => "导入 Whisper 离线识别模型",
+                "qwen-asr" => "导入 Qwen3-ASR 语音识别模型",
+                _ => "导入 Qwen 离线翻译模型",
+            },
             "正在校验所选文件的大小和 SHA-256…", "取消导入");
         var succeeded = false;
         var progress = new Progress<ComponentProgress>(p =>
@@ -971,6 +1155,15 @@ public partial class ComponentsPage : UserControl
                 ShowMessage(runtimeReady
                 ? $"“{item.DisplayName}”已校验并导入。请到左侧“识别引擎”页选择“Whisper 离线识别”，再选择这个模型。"
                 : $"“{item.DisplayName}”已校验并导入；识别运行库还没装。请点这一项右边的“补装运行库”，装好后再到“识别引擎”页选择这个模型。", false);
+            }
+            else if (item.Kind == "qwen-asr")
+            {
+                var spec = OfflineEngineCatalog.QwenAsrModels.First(x => x.FolderName == item.FileName);
+                await ComponentManager.ImportQwenAsrModelAsync(spec, sourcePath, progress, _downloadCts!.Token);
+                AutoFillQwenAsrPaths(spec.FolderName);
+                ShowMessage(LocalEngineLocator.IsQwenAsrRuntimeInstalled
+                    ? $"“{item.DisplayName}”已校验并导入，Qwen 路径已自动填入识别引擎和语音转译。"
+                    : $"“{item.DisplayName}”已校验并导入；Qwen3-ASR 运行环境还没装。请点这一项右边的“补装运行库”，装好后再到“识别引擎”页选择它。", false);
             }
             else
             {
@@ -1002,8 +1195,18 @@ public partial class ComponentsPage : UserControl
 
     private void ScrollToComponent(string kind, string fileName)
     {
-        var list = kind == "whisper" ? WhisperList : LlamaList;
-        var items = kind == "whisper" ? _whisperItems : _llamaItems;
+        var list = kind switch
+        {
+            "whisper" => WhisperList,
+            "qwen-asr" => QwenAsrList,
+            _ => LlamaList,
+        };
+        var items = kind switch
+        {
+            "whisper" => _whisperItems,
+            "qwen-asr" => _qwenAsrItems,
+            _ => _llamaItems,
+        };
         var item = items.FirstOrDefault(x => string.Equals(x.FileName, fileName, StringComparison.OrdinalIgnoreCase));
         if (item is null) return;
         Dispatcher.BeginInvoke(new Action(() =>
@@ -1076,13 +1279,31 @@ public partial class ComponentsPage : UserControl
             await RunRuntimeImportAsync("llama", path);
             return;
         }
+        if (extension == ".zip" && size == OfflineEngineCatalog.QwenAsrRuntimeZipBytes)
+        {
+            await RunRuntimeImportAsync("qwen-asr", path);
+            return;
+        }
+        var qwenSpec = extension == ".zip"
+            ? OfflineEngineCatalog.QwenAsrModels.FirstOrDefault(x => x.SizeBytes == size)
+            : null;
+        if (qwenSpec is not null)
+        {
+            RefreshView();
+            var qwenItem = _qwenAsrItems.FirstOrDefault(x => x.FileName.Equals(qwenSpec.FolderName, StringComparison.OrdinalIgnoreCase));
+            if (qwenItem is not null)
+            {
+                await RunModelImportAsync(qwenItem, path);
+                return;
+            }
+        }
         if (extension == ".zip")
         {
-            ShowMessage("这个 .zip 的大小与内置运行库清单不一致：它不是 whisper.cpp / llama.cpp 的受支持官方运行库压缩包。", true);
+            ShowMessage("这个 .zip 的大小与内置组件清单不一致：它不是受支持的 Whisper 运行库、llama.cpp 运行库、Qwen3-ASR 运行环境或 Qwen3-ASR 模型压缩包。", true);
             return;
         }
 
-        ShowMessage("只能拖入模型文件（.bin / .gguf）或运行库压缩包（.zip）。", true);
+        ShowMessage("只能拖入模型文件（.bin / .gguf）或受支持的 .zip 运行库/Qwen3-ASR 压缩包。", true);
     }
 
     private async void ImportCustomModelButton_Click(object sender, RoutedEventArgs e)
@@ -1196,6 +1417,73 @@ public partial class ComponentsPage : UserControl
         }
     }
 
+    private async void ImportQwenAsrModelArchiveButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            ShowMessage("当前有下载或导入任务，请等它结束再导入 Qwen3-ASR 模型。", true);
+            return;
+        }
+        var dialog = new OpenFileDialog
+        {
+            Title = "选择已下载的 Qwen3-ASR 模型压缩包（0.6B 或 1.7B）",
+            CheckFileExists = true,
+            Multiselect = false,
+            Filter = "Qwen3-ASR 模型压缩包 (*.zip)|*.zip|所有文件 (*.*)|*.*",
+        };
+        if (dialog.ShowDialog() != true) return;
+        var size = new FileInfo(dialog.FileName).Length;
+        var spec = OfflineEngineCatalog.QwenAsrModels.FirstOrDefault(x => x.SizeBytes == size);
+        if (spec is null)
+        {
+            ShowMessage("这个 zip 的大小与 Qwen3-ASR 0.6B / 1.7B 官方模型压缩包不一致，无法导入。", true);
+            return;
+        }
+        RefreshView();
+        var item = _qwenAsrItems.FirstOrDefault(x => x.FileName.Equals(spec.FolderName, StringComparison.OrdinalIgnoreCase));
+        if (item is not null) await RunModelImportAsync(item, dialog.FileName);
+    }
+
+    private async void QwenAsrRuntimeDownloadButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            ShowMessage("当前有下载或导入任务，请等它结束再安装 Qwen3-ASR 运行环境。", true);
+            return;
+        }
+        _isDownloadingModel = false;
+        BeginImportUi("下载 Qwen3-ASR 运行环境", "正在下载运行环境和运行文件，完成后会校验大小与 SHA-256。", "取消下载");
+        try
+        {
+            var spec = OfflineEngineCatalog.QwenAsrRuntime;
+            var progress = new Progress<ComponentProgress>(p =>
+            {
+                if (!_busy) return;
+                ProgressTitle.Text = p.Stage;
+                ProgressDetail.Text = p.Detail;
+                ProgressSize.Text = p.SizeText;
+                DownloadProgress.Value = Math.Clamp(p.Fraction * 100, 0, 100);
+            });
+            await ComponentManager.InstallQwenAsrRuntimeAsync(spec, progress, _downloadCts!.Token, LocalEngineLocator.IsQwenAsrRuntimeInstalled);
+            AutoFillQwenAsrPaths(null);
+            ShowMessage("Qwen3-ASR 运行环境已安装并通过校验；路径已自动填入识别引擎和语音转译。", false);
+        }
+        catch (OperationCanceledException)
+        {
+            ShowMessage("Qwen3-ASR 运行环境下载已取消。", true);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("qwen3-asr runtime installation failed", ex);
+            ShowMessage("Qwen3-ASR 运行环境安装失败：" + ex.Message, true);
+        }
+        finally
+        {
+            EndImportUi();
+            RefreshView();
+        }
+    }
+
     private async void ImportRuntimeButton_Click(object sender, RoutedEventArgs e)
     {
         if (_busy)
@@ -1204,10 +1492,15 @@ public partial class ComponentsPage : UserControl
             return;
         }
         var kind = (sender as FrameworkElement)?.Tag as string;
-        if (kind is not ("whisper" or "llama")) return;
+        if (kind is not ("whisper" or "llama" or "qwen-asr")) return;
         var dialog = new OpenFileDialog
         {
-            Title = kind == "whisper" ? "选择 whisper.cpp 官方 win-x64 运行库 zip" : "选择 llama.cpp 官方 win-cpu-x64 运行库 zip",
+            Title = kind switch
+            {
+                "whisper" => "选择 whisper.cpp 官方 win-x64 运行库 zip",
+                "qwen-asr" => "选择 Qwen3-ASR 运行环境 zip",
+                _ => "选择 llama.cpp 官方 win-cpu-x64 运行库 zip",
+            },
             CheckFileExists = true,
             Multiselect = false,
             Filter = "运行库压缩包 (*.zip)|*.zip|所有文件 (*.*)|*.*",
@@ -1218,7 +1511,12 @@ public partial class ComponentsPage : UserControl
 
     private async Task RunRuntimeImportAsync(string kind, string sourcePath)
     {
-        BeginImportUi(kind == "whisper" ? "导入 Whisper 运行库" : "导入 Qwen 离线翻译运行库",
+        BeginImportUi(kind switch
+            {
+                "whisper" => "导入 Whisper 运行库",
+                "qwen-asr" => "导入 Qwen3-ASR 运行环境",
+                _ => "导入 Qwen 离线翻译运行库",
+            },
             "正在校验运行库压缩包的大小和 SHA-256…", "取消导入");
         var progress = new Progress<ComponentProgress>(p =>
         {
@@ -1232,14 +1530,22 @@ public partial class ComponentsPage : UserControl
         {
             if (kind == "whisper")
                 await ComponentManager.ImportWhisperRuntimeAsync(sourcePath, progress, _downloadCts!.Token);
+            else if (kind == "qwen-asr")
+            {
+                await ComponentManager.ImportQwenAsrRuntimeAsync(sourcePath, progress, _downloadCts!.Token);
+                AutoFillQwenAsrPaths(null);
+            }
             else
                 await ComponentManager.ImportLlamaRuntimeAsync(sourcePath, progress, _downloadCts!.Token);
             if (kind == "whisper") AppServices.Settings.WhisperRuntimeTag = "";
-            else AppServices.Settings.LlamaRuntimeTag = "";
-            AppServices.Save();
-            ShowMessage(kind == "whisper"
-                ? "Whisper 运行库已校验并导入；现在可配合已安装的 Whisper 模型使用。"
-                : "Qwen 离线翻译运行库已校验并导入；现在可配合已安装的 Qwen 模型使用。", false);
+            else if (kind == "llama") AppServices.Settings.LlamaRuntimeTag = "";
+            if (kind is "whisper" or "llama") AppServices.Save();
+            ShowMessage(kind switch
+            {
+                "whisper" => "Whisper 运行库已校验并导入；现在可配合已安装的 Whisper 模型使用。",
+                "qwen-asr" => "Qwen3-ASR 运行环境已校验并导入；路径已自动填入识别引擎和语音转译。",
+                _ => "Qwen 离线翻译运行库已校验并导入；现在可配合已安装的 Qwen 模型使用。",
+            }, false);
         }
         catch (OperationCanceledException)
         {
@@ -1267,6 +1573,9 @@ public partial class ComponentsPage : UserControl
         VoiceboxDownloadButton.IsEnabled = false;
         WhisperList.IsEnabled = false;
         LlamaList.IsEnabled = false;
+        QwenAsrList.IsEnabled = false;
+        QwenAsrRuntimeDownloadButton.IsEnabled = false;
+        QwenAsrRuntimeUninstallButton.IsEnabled = false;
         RefreshButton.IsEnabled = false;
         MessageCard.Visibility = Visibility.Collapsed;
         ProgressCard.Visibility = Visibility.Visible;
@@ -1293,6 +1602,9 @@ public partial class ComponentsPage : UserControl
         VoiceboxDownloadButton.IsEnabled = true;
         WhisperList.IsEnabled = true;
         LlamaList.IsEnabled = true;
+        QwenAsrList.IsEnabled = true;
+        QwenAsrRuntimeDownloadButton.IsEnabled = true;
+        QwenAsrRuntimeUninstallButton.IsEnabled = true;
         RefreshButton.IsEnabled = true;
     }
 
@@ -1349,6 +1661,12 @@ public partial class ComponentsPage : UserControl
                 var spec = OfflineEngineCatalog.WhisperModels.First(x => x.FileName == item.FileName);
                 await ComponentManager.InstallWhisperAsync(spec, progress, _downloadCts.Token, isRepair);
             }
+            else if (item.Kind == "qwen-asr")
+            {
+                var spec = OfflineEngineCatalog.QwenAsrModels.First(x => x.FolderName == item.FileName);
+                await ComponentManager.InstallQwenAsrModelAsync(spec, progress, _downloadCts.Token, isRepair);
+                AutoFillQwenAsrPaths(spec.FolderName);
+            }
             else
             {
                 var spec = OfflineEngineCatalog.LlamaModels.First(x => x.FileName == item.FileName);
@@ -1359,7 +1677,9 @@ public partial class ComponentsPage : UserControl
                 ? $"“{item.DisplayName}”已重新下载并通过 SHA-256 校验，修复完成。"
                 : item.Kind == "whisper"
                     ? $"“{item.DisplayName}”安装完成。请到左侧“识别引擎”页选择“Whisper 离线识别”，再选择这个模型；然后回“实时字幕”页开始监听。"
-                    : $"“{item.DisplayName}”安装完成。请到左侧“翻译引擎”页选择“Qwen 离线翻译”，再选择这个模型。", false);
+                    : item.Kind == "qwen-asr"
+                        ? $"“{item.DisplayName}”安装完成。已自动填入识别引擎和语音转译的 Qwen 路径；到对应页面选择 Qwen3-ASR 即可使用。"
+                        : $"“{item.DisplayName}”安装完成。请到左侧“翻译引擎”页选择“Qwen 离线翻译”，再选择这个模型。", false);
             succeeded = true;
         }
         catch (OperationCanceledException)
@@ -1420,6 +1740,17 @@ public partial class ComponentsPage : UserControl
     {
         try
         {
+            if (item.Kind == "qwen-asr")
+            {
+                var spec = OfflineEngineCatalog.QwenAsrModels.FirstOrDefault(x => x.FolderName.Equals(item.FileName, StringComparison.OrdinalIgnoreCase));
+                if (spec is not null)
+                {
+                    var archive = ComponentManager.GetQwenAsrModelArchivePath(spec);
+                    if (File.Exists(archive)) File.Delete(archive);
+                    if (File.Exists(archive + ".part")) File.Delete(archive + ".part");
+                }
+                return;
+            }
             var directory = item.Kind == "whisper"
                 ? LocalEngineLocator.WhisperModelsDirectory
                 : LocalEngineLocator.LlamaModelsDirectory;
@@ -1468,6 +1799,95 @@ public partial class ComponentsPage : UserControl
         RefreshView();
     }
 
+    private void UninstallRuntimeButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            ShowMessage("当前有下载或导入任务，请先暂停或等它结束，再卸载运行库。", true);
+            return;
+        }
+        var kind = (sender as FrameworkElement)?.Tag as string;
+        if (kind is not ("whisper" or "llama" or "qwen-asr")) return;
+        var s = AppServices.Settings.Subtitle;
+        var v = VoiceModuleServices.Settings;
+        string message;
+        bool ok;
+        var switched = false;
+        switch (kind)
+        {
+            case "whisper":
+                ok = ComponentManager.UninstallWhisperRuntime(out message);
+                if (ok)
+                {
+                    AppServices.Settings.WhisperRuntimeTag = "";
+                    if (s.SelectedSttEngine.Equals("local-whisper", StringComparison.OrdinalIgnoreCase))
+                    {
+                        s.SelectedSttEngine = "deepseek-asr";
+                        switched = true;
+                    }
+                    if (v.SelectedSttEngine.Equals("local-whisper", StringComparison.OrdinalIgnoreCase))
+                    {
+                        v.SelectedSttEngine = "deepseek-asr";
+                        VoiceModuleServices.Save();
+                        switched = true;
+                    }
+                    if (switched)
+                    {
+                        AppServices.Save();
+                        message += " 当前使用 Whisper 的模块已切回 DeepSeek 在线识别；模型仍保留，可继续卸载不需要的模型。";
+                    }
+                }
+                break;
+            case "llama":
+                ok = ComponentManager.UninstallLlamaRuntime(out message);
+                if (ok)
+                {
+                    AppServices.Settings.LlamaRuntimeTag = "";
+                    if (s.SelectedTranslationEngine.Equals("local-llm", StringComparison.OrdinalIgnoreCase))
+                    {
+                        s.SelectedTranslationEngine = "deepseek-chat";
+                        switched = true;
+                    }
+                    if (v.SelectedTranslationEngine.Equals("local-llm", StringComparison.OrdinalIgnoreCase))
+                    {
+                        v.SelectedTranslationEngine = "deepseek-chat";
+                        VoiceModuleServices.Save();
+                        switched = true;
+                    }
+                    if (switched)
+                    {
+                        AppServices.Save();
+                        message += " 当前使用本地翻译的模块已切回 DeepSeek 在线翻译；模型仍保留，可继续卸载不需要的模型。";
+                    }
+                }
+                break;
+            default:
+                ok = ComponentManager.UninstallQwenAsrRuntime(out message);
+                if (ok)
+                {
+                    if (s.SelectedSttEngine.Equals("local-qwen3-asr", StringComparison.OrdinalIgnoreCase))
+                    {
+                        s.SelectedSttEngine = "deepseek-asr";
+                        switched = true;
+                    }
+                    if (v.SelectedSttEngine.Equals("local-qwen3-asr", StringComparison.OrdinalIgnoreCase))
+                    {
+                        v.SelectedSttEngine = "deepseek-asr";
+                        VoiceModuleServices.Save();
+                        switched = true;
+                    }
+                    if (switched)
+                    {
+                        AppServices.Save();
+                        message += " 当前使用 Qwen3-ASR 的模块已切回 DeepSeek 在线识别；模型仍保留，可继续卸载不需要的模型。";
+                    }
+                }
+                break;
+        }
+        ShowMessage(message, !ok);
+        RefreshView();
+    }
+
     private void UninstallButton_Click(object sender, RoutedEventArgs e)
     {
         if (_busy)
@@ -1477,31 +1897,53 @@ public partial class ComponentsPage : UserControl
         }
         if ((sender as FrameworkElement)?.DataContext is not ComponentItemVm item) return;
         var s = AppServices.Settings.Subtitle;
+        var v = VoiceModuleServices.Settings;
         if (item.IsCustom)
         {
-            var customWasActive = item.Kind == "whisper"
-                ? s.SelectedSttEngine.Equals("local-whisper", StringComparison.OrdinalIgnoreCase) &&
-                  Path.GetFileName(LocalEngineLocator.ResolveWhisperModel(s.SttConfigs["local-whisper"].Model) ?? "").Equals(item.FileName, StringComparison.OrdinalIgnoreCase)
-                : s.SelectedTranslationEngine.Equals("local-llm", StringComparison.OrdinalIgnoreCase) &&
-                  Path.GetFileName(LocalEngineLocator.ResolveLlamaModel(s.TranslationConfigs["local-llm"].Model) ?? "").Equals(item.FileName, StringComparison.OrdinalIgnoreCase);
+            var customWasActive = false;
             var directory = item.Kind == "whisper" ? LocalEngineLocator.WhisperModelsDirectory : LocalEngineLocator.LlamaModelsDirectory;
             var path = Path.Combine(directory, item.FileName);
             try
             {
-                if (File.Exists(path)) File.Delete(path);
-                if (customWasActive)
+                if (item.Kind == "whisper")
                 {
-                    if (item.Kind == "whisper")
+                    if (s.SelectedSttEngine.Equals("local-whisper", StringComparison.OrdinalIgnoreCase) &&
+                        Path.GetFileName(LocalEngineLocator.ResolveWhisperModel(s.SttConfigs["local-whisper"].Model) ?? "").Equals(item.FileName, StringComparison.OrdinalIgnoreCase))
                     {
                         s.SelectedSttEngine = "deepseek-asr";
                         s.SttConfigs["local-whisper"].Model = "";
+                        customWasActive = true;
                     }
-                    else
+                    if (v.SelectedSttEngine.Equals("local-whisper", StringComparison.OrdinalIgnoreCase) &&
+                        Path.GetFileName(LocalEngineLocator.ResolveWhisperModel(v.SttConfigs["local-whisper"].Model) ?? "").Equals(item.FileName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        v.SelectedSttEngine = "deepseek-asr";
+                        v.SttConfigs["local-whisper"].Model = "";
+                        customWasActive = true;
+                    }
+                }
+                else
+                {
+                    if (s.SelectedTranslationEngine.Equals("local-llm", StringComparison.OrdinalIgnoreCase) &&
+                        Path.GetFileName(LocalEngineLocator.ResolveLlamaModel(s.TranslationConfigs["local-llm"].Model) ?? "").Equals(item.FileName, StringComparison.OrdinalIgnoreCase))
                     {
                         s.SelectedTranslationEngine = "deepseek-chat";
                         s.TranslationConfigs["local-llm"].Model = "";
+                        customWasActive = true;
                     }
+                    if (v.SelectedTranslationEngine.Equals("local-llm", StringComparison.OrdinalIgnoreCase) &&
+                        Path.GetFileName(LocalEngineLocator.ResolveLlamaModel(v.TranslationConfigs["local-llm"].Model) ?? "").Equals(item.FileName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        v.SelectedTranslationEngine = "deepseek-chat";
+                        v.TranslationConfigs["local-llm"].Model = "";
+                        customWasActive = true;
+                    }
+                }
+                if (File.Exists(path)) File.Delete(path);
+                if (customWasActive)
+                {
                     AppServices.Save();
+                    VoiceModuleServices.Save();
                 }
                 ShowMessage("已删除自定义模型。" + (customWasActive ? "它之前是当前引擎，已切回在线默认引擎。" : ""), false);
             }
@@ -1512,39 +1954,133 @@ public partial class ComponentsPage : UserControl
             RefreshView();
             return;
         }
+
         string message;
         bool ok;
+        var switched = false;
         if (item.Kind == "whisper")
         {
             var spec = OfflineEngineCatalog.WhisperModels.First(x => x.FileName == item.FileName);
-            var wasActive = s.SelectedSttEngine.Equals("local-whisper", StringComparison.OrdinalIgnoreCase) &&
-                            Path.GetFileName(LocalEngineLocator.ResolveWhisperModel(s.SttConfigs["local-whisper"].Model) ?? "").Equals(spec.FileName, StringComparison.OrdinalIgnoreCase);
+            var wasSubtitleActive = s.SelectedSttEngine.Equals("local-whisper", StringComparison.OrdinalIgnoreCase) &&
+                                    Path.GetFileName(LocalEngineLocator.ResolveWhisperModel(s.SttConfigs["local-whisper"].Model) ?? "").Equals(spec.FileName, StringComparison.OrdinalIgnoreCase);
+            var wasVoiceActive = v.SelectedSttEngine.Equals("local-whisper", StringComparison.OrdinalIgnoreCase) &&
+                                 Path.GetFileName(LocalEngineLocator.ResolveWhisperModel(v.SttConfigs["local-whisper"].Model) ?? "").Equals(spec.FileName, StringComparison.OrdinalIgnoreCase);
             ok = ComponentManager.UninstallWhisperModel(spec, out message);
-            if (ok && wasActive)
+            if (ok)
             {
-                s.SelectedSttEngine = "deepseek-asr";
-                s.SttConfigs["local-whisper"].Model = "";
-                AppServices.Save();
-                message += " 它之前是当前识别引擎，已切回 DeepSeek 在线识别。";
+                if (wasSubtitleActive)
+                {
+                    s.SelectedSttEngine = "deepseek-asr";
+                    s.SttConfigs["local-whisper"].Model = "";
+                    switched = true;
+                }
+                if (wasVoiceActive)
+                {
+                    v.SelectedSttEngine = "deepseek-asr";
+                    v.SttConfigs["local-whisper"].Model = "";
+                    switched = true;
+                }
+            }
+        }
+        else if (item.Kind == "qwen-asr")
+        {
+            var spec = OfflineEngineCatalog.QwenAsrModels.First(x => x.FolderName == item.FileName);
+            var targetDirectory = LocalEngineLocator.QwenAsrModelDirectory(spec.FolderName);
+            var wasSubtitleActive = s.SelectedSttEngine.Equals("local-qwen3-asr", StringComparison.OrdinalIgnoreCase) &&
+                                    OfflineEnginePaths.PathsEqual(s.SttConfigs["local-qwen3-asr"].Model, targetDirectory);
+            var wasVoiceActive = v.SelectedSttEngine.Equals("local-qwen3-asr", StringComparison.OrdinalIgnoreCase) &&
+                                 OfflineEnginePaths.PathsEqual(v.SttConfigs["local-qwen3-asr"].Model, targetDirectory);
+            ok = ComponentManager.UninstallQwenAsrModel(spec, out message);
+            if (ok)
+            {
+                if (wasSubtitleActive)
+                {
+                    s.SelectedSttEngine = "deepseek-asr";
+                    s.SttConfigs["local-qwen3-asr"].Model = "";
+                    switched = true;
+                }
+                if (wasVoiceActive)
+                {
+                    v.SelectedSttEngine = "deepseek-asr";
+                    v.SttConfigs["local-qwen3-asr"].Model = "";
+                    switched = true;
+                }
             }
         }
         else
         {
             var spec = OfflineEngineCatalog.LlamaModels.First(x => x.FileName == item.FileName);
-            var wasActive = s.SelectedTranslationEngine.Equals("local-llm", StringComparison.OrdinalIgnoreCase) &&
-                            Path.GetFileName(LocalEngineLocator.ResolveLlamaModel(s.TranslationConfigs["local-llm"].Model) ?? "").Equals(spec.FileName, StringComparison.OrdinalIgnoreCase);
+            var wasSubtitleActive = s.SelectedTranslationEngine.Equals("local-llm", StringComparison.OrdinalIgnoreCase) &&
+                                    Path.GetFileName(LocalEngineLocator.ResolveLlamaModel(s.TranslationConfigs["local-llm"].Model) ?? "").Equals(spec.FileName, StringComparison.OrdinalIgnoreCase);
+            var wasVoiceActive = v.SelectedTranslationEngine.Equals("local-llm", StringComparison.OrdinalIgnoreCase) &&
+                                 Path.GetFileName(LocalEngineLocator.ResolveLlamaModel(v.TranslationConfigs["local-llm"].Model) ?? "").Equals(spec.FileName, StringComparison.OrdinalIgnoreCase);
             ok = ComponentManager.UninstallLlamaModel(spec, out message);
-            if (ok && wasActive)
+            if (ok)
             {
-                s.SelectedTranslationEngine = "deepseek-chat";
-                s.TranslationConfigs["local-llm"].Model = "";
-                AppServices.Save();
-                message += " 它之前是当前翻译引擎，已切回 DeepSeek 在线翻译。";
+                if (wasSubtitleActive)
+                {
+                    s.SelectedTranslationEngine = "deepseek-chat";
+                    s.TranslationConfigs["local-llm"].Model = "";
+                    switched = true;
+                }
+                if (wasVoiceActive)
+                {
+                    v.SelectedTranslationEngine = "deepseek-chat";
+                    v.TranslationConfigs["local-llm"].Model = "";
+                    switched = true;
+                }
             }
         }
 
+        if (switched)
+        {
+            AppServices.Save();
+            VoiceModuleServices.Save();
+            message += " 它之前是正在使用的模型，已切回在线默认引擎。";
+        }
         ShowMessage(message, !ok);
         RefreshView();
+    }
+
+    private static void AutoFillQwenAsrPaths(string? preferredModelFolder)
+    {
+        if (!LocalEngineLocator.IsQwenAsrRuntimeInstalled) return;
+        var runtime = LocalEngineLocator.QwenAsrRuntimeDirectory;
+        var preferred = string.IsNullOrWhiteSpace(preferredModelFolder)
+            ? null
+            : OfflineEngineCatalog.FindQwenAsr(preferredModelFolder);
+        if (preferred is not null && !LocalEngineLocator.IsQwenAsrModelInstalled(preferred)) preferred = null;
+        var fallback = LocalEngineLocator.ResolveQwenAsrModel(null);
+        var desiredModel = preferred is not null
+            ? LocalEngineLocator.QwenAsrModelDirectory(preferred.FolderName)
+            : fallback;
+        var changed = false;
+        changed |= FillQwenAsrConfig(AppServices.Settings.Subtitle.SttConfigs, runtime, desiredModel);
+        changed |= FillQwenAsrConfig(VoiceModuleServices.Settings.SttConfigs, runtime, desiredModel);
+        if (!changed) return;
+        AppServices.Save();
+        VoiceModuleServices.Save();
+    }
+
+    private static bool FillQwenAsrConfig(Dictionary<string, EngineConfig> configs, string runtime, string? model)
+    {
+        if (!configs.TryGetValue("local-qwen3-asr", out var cfg) || cfg is null)
+        {
+            cfg = EngineCatalog.CreateDefault("local-qwen3-asr");
+            configs["local-qwen3-asr"] = cfg;
+        }
+        var changed = false;
+        if (!LocalQwenAsrSttProvider.IsRuntimeDirectoryValid(cfg.RuntimePath))
+        {
+            cfg.RuntimePath = runtime;
+            changed = true;
+        }
+        if (model is not null && !LocalQwenAsrSttProvider.IsModelDirectoryValid(cfg.Model))
+        {
+            cfg.Model = model;
+            changed = true;
+        }
+        return changed;
     }
 
     private void ShowMessage(string message, bool error)

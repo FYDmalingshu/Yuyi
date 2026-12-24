@@ -26,6 +26,18 @@ public sealed class OfflineComponentCatalogTests
             Assert.NotEmpty(model.Sha256);
             Assert.Contains("huggingface.co", model.PageUrl);
         });
+        Assert.Equal(2, OfflineEngineCatalog.QwenAsrModels.Count);
+        Assert.All(OfflineEngineCatalog.QwenAsrModels, model =>
+        {
+            Assert.Contains("Qwen3-ASR-GGUF", model.DownloadUrl);
+            Assert.Contains("Qwen3-ASR-GGUF", model.PageUrl);
+            Assert.True(model.SizeBytes > 0);
+            Assert.NotEmpty(model.Sha256);
+            Assert.Equal(3, model.Files.Count);
+            Assert.All(model.Files, file => Assert.True(file.SizeBytes > 0));
+        });
+        Assert.Equal(143_585_692, OfflineEngineCatalog.QwenAsrRuntime.SizeBytes);
+        Assert.Contains("v1.36.0", OfflineEngineCatalog.QwenAsrRuntime.DownloadUrl);
         var defaults = new AppSettings();
         Assert.False(defaults.CloseWindowToTray);
         Assert.False(defaults.MinimizeWindowToTray);
