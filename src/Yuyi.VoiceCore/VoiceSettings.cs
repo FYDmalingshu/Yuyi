@@ -23,7 +23,11 @@ public sealed class VoiceSettings
     public string SourceLanguage { get; set; } = "zh-CN";
     public string TargetLanguage { get; set; } = "en";
     public bool VoiceLampColorBlindFriendly { get; set; }
+    /// <summary>When true, push-to-talk keeps working outside the voice page and while hidden to tray.</summary>
+    public bool BackgroundHotkey { get; set; }
     public string AuditionText { get; set; } = "Enemy spotted on the left flank. I'm moving to cover you.";
+    /// <summary>Optional user-selected Voicebox executable path; empty means auto-detect.</summary>
+    public string VoiceboxExecutablePath { get; set; } = "";
 }
 
 public sealed record TtsEngineDescriptor(string Id, string DisplayName, string Summary, string Badge)
@@ -36,6 +40,7 @@ public static class TtsEngineCatalog
     public static IReadOnlyList<TtsEngineDescriptor> Engines { get; } = new List<TtsEngineDescriptor>
     {
         new("windows-sapi", "Windows 离线音色", "使用 Windows 自带语音，无需联网和密钥；音色取决于系统已安装的语音包。", "离线"),
+        new("voicebox-tts", "本地 TTS 服务（Voicebox）", "连接本机 Voicebox；音色、音调和高级效果在 Voicebox 里设置，语译负责调用和播放。", "本地"),
         new("deepseek-tts", "DeepSeek 语音合成", "在线合成，提供 stella（女声）和 tide（男声），使用 DeepSeek API Key。", "在线"),
         new("openai-tts", "OpenAI 兼容语音合成", "在线合成，可填写 OpenAI 等服务的音色名，自定义程度最高。", "在线"),
     };
@@ -46,6 +51,7 @@ public static class TtsEngineCatalog
     public static EngineConfig CreateDefault(string id) => id.ToLowerInvariant() switch
     {
         "windows-sapi" => new EngineConfig { Voice = "" },
+        "voicebox-tts" => new EngineConfig { Endpoint = "http://127.0.0.1:17493/v1/audio/speech", Model = "tts-1", Voice = "", Speed = 1.0 },
         "deepseek-tts" => new EngineConfig { Endpoint = "https://api.deepseek.com/v1/tools/tts", Voice = "tide", Model = "" },
         "openai-tts" => new EngineConfig { Endpoint = "https://api.openai.com/v1/audio/speech", Model = "tts-1", Voice = "alloy" },
         _ => new EngineConfig(),
@@ -98,6 +104,8 @@ public static class TtsEngineCatalog
             if (string.IsNullOrWhiteSpace(cfg.Endpoint)) cfg.Endpoint = defaults.Endpoint;
             if (string.IsNullOrWhiteSpace(cfg.Model)) cfg.Model = defaults.Model;
             if (string.IsNullOrWhiteSpace(cfg.Voice)) cfg.Voice = defaults.Voice;
+            if (double.IsNaN(cfg.Speed) || double.IsInfinity(cfg.Speed) || cfg.Speed <= 0) cfg.Speed = 1.0;
+            cfg.Speed = Math.Clamp(cfg.Speed, 0.25, 4.0);
         }
 
         var validSttIds = EngineCatalog.VoiceSttEngines.Select(x => x.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -116,6 +124,7 @@ public static class TtsEngineCatalog
         s.ActualOutputDeviceId ??= "";
         s.SourceLanguage = string.IsNullOrWhiteSpace(s.SourceLanguage) ? "zh-CN" : s.SourceLanguage;
         s.TargetLanguage = string.IsNullOrWhiteSpace(s.TargetLanguage) ? "en" : s.TargetLanguage;
+        s.VoiceboxExecutablePath ??= "";
         if (string.IsNullOrWhiteSpace(s.AuditionText)) s.AuditionText = "Enemy spotted on the left flank. I'm moving to cover you.";
         if (s.AuditionText.Length > 500) s.AuditionText = s.AuditionText[..500];
     }

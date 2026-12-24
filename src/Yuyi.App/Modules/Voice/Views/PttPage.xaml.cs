@@ -7,6 +7,8 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using Yuyi.Core.Audio;
 using Yuyi.Core.Logging;
+using Yuyi.Core.Memory;
+using Yuyi.Core.Pipeline;
 using Yuyi.Core.Providers;
 using Yuyi.VoiceCore;
 
@@ -15,6 +17,7 @@ namespace Yuyi.App.Modules.Voice.Views;
 public partial class PttPage : UserControl
 {
     private readonly VoiceWorkspace _workspace;
+    private readonly VoiceTurnGuard _turnGuard = new();
     private readonly DispatcherTimer _keyTimer = new() { Interval = TimeSpan.FromMilliseconds(25) };
     private readonly DispatcherTimer _recordTimer = new() { Interval = TimeSpan.FromMilliseconds(50) };
     private readonly Stopwatch _recordClock = new();
@@ -57,7 +60,7 @@ public partial class PttPage : UserControl
         {
             RefreshFromSettings();
             UpdateClipUi();
-            if (IsLoaded) _keyTimer.Start();
+            _keyTimer.Start();
         }
         else
         {
@@ -125,6 +128,8 @@ public partial class PttPage : UserControl
         HotkeyText.Text = key;
         _updatingToggle = true;
         EnabledToggle.IsChecked = s.Enabled;
+        BackgroundHotkeyToggle.IsChecked = s.BackgroundHotkey;
+        BackgroundHotkeyToggle.IsEnabled = s.Enabled;
         _updatingToggle = false;
         EnabledLabel.Text = s.Enabled ? "启用按住说话" : "按住说话已停用";
         UpdateVoiceLamp();
@@ -345,8 +350,28 @@ public partial class PttPage : UserControl
 
         try
         {
-            var result = await VoiceProcessor.ProcessAsync(wavBytes, settings, progress, token);
+            var result = await VoiceProcessor.ProcessAsync(
+                wavBytes,
+                settings,
+                progress,
+                token,
+                useLocalMemory: AppServices.Settings.Subtitle.TranslationMemoryEnabled,
+                turnGuard: _turnGuard);
             if (token.IsCancellationRequested || turnId != _turnId) return;
+            _turnGuard.Record(result.Translation);
+            LanguageHistoryStore.Upsert(new CaptionEntry(
+                Guid.NewGuid(),
+                DateTimeOffset.Now,
+                result.Transcript,
+                result.Translation,
+                CaptionStage.Completed,
+                null,
+                Math.Max(0, (wavBytes.Length - 44) / 32000.0),
+                result.RecognitionMs,
+                result.TranslationMs,
+                result.RecognitionMs + result.TranslationMs + result.SynthesisMs,
+                "语音转译",
+                CaptionSources.Microphone));
             TranscriptText.Text = result.Transcript;
             VoiceStatusLamp.SetTranscript(result.Transcript);
             TranslationText.Text = result.Translation;
@@ -373,6 +398,7 @@ public partial class PttPage : UserControl
             }
 
             if (token.IsCancellationRequested || turnId != _turnId) return;
+            _turnGuard.MarkPlaybackFinished(DateTimeOffset.Now);
             StateTitle.Text = "已生成英文语音";
             StateTitle.Foreground = (Brush)FindResource("SuccessBrush");
         StateDetail.Text = $"已输出到 {_workspace.GetActualDeviceName()}。再按住 {PttKeys.DisplayName(settings.PttKey)} 可以说下一句；需要私听可以点“重听刚才”。";
@@ -382,6 +408,20 @@ public partial class PttPage : UserControl
         catch (OperationCanceledException)
         {
             // A new press, disabling, or closing interrupted this turn.
+        }
+        catch (VoiceTurnSuppressedException ex)
+        {
+            if (token.IsCancellationRequested || turnId != _turnId) return;
+            TranscriptText.Text = ex.Transcript;
+            VoiceStatusLamp.SetTranscript(ex.Transcript);
+            TranslationText.Text = "（已忽略重复或回声语音）";
+            TimingText.Text = "";
+            ErrorText.Visibility = Visibility.Collapsed;
+            StateTitle.Text = "已忽略重复语音";
+            StateDetail.Text = "没有生成新的音译，避免重复或回声。如果确实要重复，请稍后再按一次。";
+            HeaderStatus.Text = "已忽略";
+            HeaderDot.Fill = (Brush)FindResource("WarningBrush");
+            ShowInfo(ex.Message);
         }
         catch (Exception ex)
         {
@@ -443,11 +483,15 @@ public partial class PttPage : UserControl
         if (_updatingToggle) return;
         VoiceModuleServices.Settings.Enabled = EnabledToggle.IsChecked == true;
         VoiceModuleServices.Save();
-        if (!VoiceModuleServices.Settings.Enabled)
-        {
-            CancelActive();
-            RefreshFromSettings();
-        }
+        if (!VoiceModuleServices.Settings.Enabled) CancelActive();
+        RefreshFromSettings();
+    }
+
+    private void BackgroundHotkeyToggle_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updatingToggle) return;
+        VoiceModuleServices.Settings.BackgroundHotkey = BackgroundHotkeyToggle.IsChecked == true;
+        VoiceModuleServices.Save();
     }
 
     private async void ReplayButton_Click(object sender, RoutedEventArgs e)

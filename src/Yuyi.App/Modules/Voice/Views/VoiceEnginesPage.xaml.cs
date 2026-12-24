@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using Microsoft.Win32;
 using Yuyi.App.Views;
 using Yuyi.Core;
 using Yuyi.Core.Models;
@@ -47,6 +48,7 @@ public partial class VoiceEnginesPage : UserControl
         _currentStt = stt;
         ApplySttDescriptor(stt);
         LoadSttFields(stt);
+        UpdateSttLocalNotice();
         TranslationCombo.ItemsSource = EngineCatalog.TranslationEngines;
         var translation = EngineCatalog.GetTranslation(s.SelectedTranslationEngine);
         TranslationCombo.SelectedItem = translation;
@@ -68,6 +70,7 @@ public partial class VoiceEnginesPage : UserControl
         _loading = true;
         ApplySttDescriptor(next);
         LoadSttFields(next);
+        UpdateSttLocalNotice();
         _loading = false;
         _dirty = false;
         VoiceModuleServices.Save();
@@ -94,8 +97,10 @@ public partial class VoiceEnginesPage : UserControl
     {
         SttSummaryText.Text = descriptor.Summary;
         var local = descriptor.IsLocal;
+        var isQwen = descriptor.Id.Equals("local-qwen3-asr", StringComparison.OrdinalIgnoreCase);
         SttFieldsPanel.Visibility = local ? Visibility.Collapsed : Visibility.Visible;
         SttLocalNotice.Visibility = local ? Visibility.Visible : Visibility.Collapsed;
+        SttQwenPanel.Visibility = isQwen ? Visibility.Visible : Visibility.Collapsed;
         PopulateLocalSttModelChoices(descriptor);
         UpdateSttLocalNotice();
         var showModel = descriptor.Id.Equals("openai-asr", StringComparison.OrdinalIgnoreCase);
@@ -149,23 +154,43 @@ public partial class VoiceEnginesPage : UserControl
 
     private void UpdateSttLocalNotice()
     {
-        if (_currentStt is null || !_currentStt.Id.Equals("local-whisper", StringComparison.OrdinalIgnoreCase)) return;
-        var choice = SttLocalModelCombo.SelectedItem as LocalModelChoice;
-        var runtimeReady = LocalEngineLocator.IsWhisperRuntimeInstalled;
-        var language = (InputLanguageCombo.SelectedItem as LanguageOption)?.Code ?? VoiceModuleServices.Settings.SourceLanguage;
-        var englishOnly = choice is not null && LocalEngineLocator.IsEnglishOnlyWhisperModel(choice.FileName);
-        var mismatch = englishOnly && !language.StartsWith("en", StringComparison.OrdinalIgnoreCase);
-        var ready = runtimeReady && choice is not null && !mismatch;
+        if (_currentStt is null) return;
+        var isQwen = _currentStt.Id.Equals("local-qwen3-asr", StringComparison.OrdinalIgnoreCase);
+        if (!isQwen && !_currentStt.Id.Equals("local-whisper", StringComparison.OrdinalIgnoreCase)) return;
+
+        bool ready;
+        string message;
+        if (isQwen)
+        {
+            var runtime = SttQwenRuntimeBox.Text.Trim();
+            var model = SttQwenModelBox.Text.Trim();
+            ready = LocalQwenAsrSttProvider.IsRuntimeDirectoryValid(runtime) &&
+                    LocalQwenAsrSttProvider.IsModelDirectoryValid(model);
+            message = ready
+                ? "语音转译会使用这个 Qwen3-ASR 运行时和模型。只有字幕选择同一路径时，两边才共用一份本地服务；否则会各自加载。"
+                : "请填写有效的 Qwen3-ASR 运行目录和模型文件夹，再保存。";
+        }
+        else
+        {
+            var choice = SttLocalModelCombo.SelectedItem as LocalModelChoice;
+            var runtimeReady = LocalEngineLocator.IsWhisperRuntimeInstalled;
+            var language = (InputLanguageCombo.SelectedItem as LanguageOption)?.Code ?? VoiceModuleServices.Settings.SourceLanguage;
+            var englishOnly = choice is not null && LocalEngineLocator.IsEnglishOnlyWhisperModel(choice.FileName);
+            var mismatch = englishOnly && !language.StartsWith("en", StringComparison.OrdinalIgnoreCase);
+            ready = runtimeReady && choice is not null && !mismatch;
+            message = !runtimeReady
+                ? "还没有可用的 Whisper 运行库。请先到语译的“离线组件”补装运行库。"
+                : choice is null
+                    ? "请先选择本机已安装的 Whisper 模型，再点“保存引擎设置”。"
+                    : mismatch
+                        ? $"当前选的是英语专用模型“{choice.DisplayName}”，但“你说的语言”不是英语，不能用它识别。请把输入语言改成英语（例如英文→中文），或改选多语言 Whisper 模型。"
+                        : $"语音转译单独使用“{choice.DisplayName}”。修改后点“保存引擎设置”，下一句喊话生效；语译字幕的模型不会跟着改变。";
+        }
+
         SttLocalNotice.Background = (Brush)FindResource(ready ? "SuccessSoftBrush" : "WarningSoftBrush");
         SttLocalNotice.BorderBrush = (Brush)FindResource(ready ? "SuccessBrush" : "WarningBrush");
         SttLocalNoticeText.Foreground = (Brush)FindResource(ready ? "SuccessBrush" : "WarningBrush");
-        SttLocalNoticeText.Text = !runtimeReady
-            ? "还没有可用的 Whisper 运行库。请先到语译的“离线组件”补装运行库。"
-            : choice is null
-                ? "请先选择本机已安装的 Whisper 模型，再点“保存引擎设置”。"
-                : mismatch
-                    ? $"当前选的是英语专用模型“{choice.DisplayName}”，但“你说的语言”不是英语，不能用它识别。请把输入语言改成英语（例如英文→中文），或改选多语言 Whisper 模型。"
-                    : $"语音转译单独使用“{choice.DisplayName}”。修改后点“保存引擎设置”，下一句喊话生效；语译字幕的模型不会跟着改变。";
+        SttLocalNoticeText.Text = message;
     }
 
     private void ApplyTranslationDescriptor(EngineDescriptor descriptor)
@@ -284,12 +309,20 @@ public partial class VoiceEnginesPage : UserControl
         SttApiKeyBox.Password = cfg.ApiKey;
         SttModelBox.Text = cfg.Model;
         SttProxyBox.Text = cfg.ProxyUrl;
+        SttQwenRuntimeBox.Text = cfg.RuntimePath;
+        SttQwenModelBox.Text = cfg.Model;
     }
 
     private void CommitSttFields(EngineDescriptor descriptor)
     {
-        if (descriptor.IsLocal) return;
         var cfg = VoiceModuleServices.Settings.SttConfigs[descriptor.Id];
+        if (descriptor.Id.Equals("local-qwen3-asr", StringComparison.OrdinalIgnoreCase))
+        {
+            cfg.RuntimePath = SttQwenRuntimeBox.Text.Trim();
+            cfg.Model = SttQwenModelBox.Text.Trim();
+            return;
+        }
+        if (descriptor.IsLocal) return;
         cfg.Endpoint = SttEndpointBox.Text.Trim();
         cfg.ApiKey = SttApiKeyBox.Password.Trim();
         cfg.ProxyUrl = SttProxyBox.Text.Trim();
@@ -318,7 +351,23 @@ public partial class VoiceEnginesPage : UserControl
         if (id is "deepseek-chat" or "openai-chat" or "ollama-chat" or "openrouter-chat") cfg.Model = TranslationModelBox.Text.Trim();
     }
 
-    private void SttField_Changed(object sender, TextChangedEventArgs e) => MarkDirty();
+    private void SttField_Changed(object sender, TextChangedEventArgs e)
+    {
+        MarkDirty();
+        if (!_loading) UpdateSttLocalNotice();
+    }
+
+    private void SttQwenRuntimeBrowseButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog { Title = "选择包含 python.exe 和 qwen_asr_gguf 的运行目录" };
+        if (dialog.ShowDialog(Window.GetWindow(this)) == true) SttQwenRuntimeBox.Text = dialog.FolderName;
+    }
+
+    private void SttQwenModelBrowseButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog { Title = "选择 Qwen3-ASR-GGUF 模型文件夹" };
+        if (dialog.ShowDialog(Window.GetWindow(this)) == true) SttQwenModelBox.Text = dialog.FolderName;
+    }
     private void SttApiKeyBox_PasswordChanged(object sender, RoutedEventArgs e) => MarkDirty();
     private void TranslationField_Changed(object sender, TextChangedEventArgs e) => MarkDirty();
     private void TranslationApiKeyBox_PasswordChanged(object sender, RoutedEventArgs e) => MarkDirty();
@@ -353,6 +402,23 @@ public partial class VoiceEnginesPage : UserControl
                 return;
             }
             s.SttConfigs["local-whisper"].Model = sttModel.FileName;
+        }
+        if (_currentStt.Id.Equals("local-qwen3-asr", StringComparison.OrdinalIgnoreCase))
+        {
+            var runtimePath = SttQwenRuntimeBox.Text.Trim();
+            var modelPath = SttQwenModelBox.Text.Trim();
+            if (!LocalQwenAsrSttProvider.IsRuntimeDirectoryValid(runtimePath))
+            {
+                ShowSaveMessage("Qwen3-ASR 运行目录无效。请选择包含 python.exe 和 qwen_asr_gguf 包的目录。", true);
+                return;
+            }
+            if (!LocalQwenAsrSttProvider.IsModelDirectoryValid(modelPath))
+            {
+                ShowSaveMessage("Qwen3-ASR-GGUF 模型目录无效。请选择包含编码器 ONNX 文件和 qwen3_asr_llm.q4_k.gguf 的模型文件夹。", true);
+                return;
+            }
+            s.SttConfigs["local-qwen3-asr"].RuntimePath = runtimePath;
+            s.SttConfigs["local-qwen3-asr"].Model = modelPath;
         }
         if (_currentTranslation.Id.Equals("local-llm", StringComparison.OrdinalIgnoreCase))
         {
@@ -448,7 +514,7 @@ public partial class VoiceEnginesPage : UserControl
             VoiceModuleServices.Save();
             _dirty = false;
             LoadFromSettings();
-            ShowBanner("已导入在线识别/翻译的引擎、密钥和代理设置。语音转译自己的输入/输出语言和本地 Whisper / 翻译模型选择保持不变；语译的配置没有改变。", false);
+            ShowBanner("已导入语译的识别/翻译引擎、密钥、代理和 Qwen 路径。语音转译自己的输入/输出语言、Whisper 和本地翻译模型选择保持不变；语译的配置没有改变。", false);
         }
         catch (Exception ex)
         {

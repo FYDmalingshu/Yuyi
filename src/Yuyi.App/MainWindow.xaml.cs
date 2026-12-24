@@ -60,6 +60,12 @@ public partial class MainWindow : Window
         {
             _ready = true;
             NavigateInitial();
+            if (VoiceModuleServices.Settings.BackgroundHotkey)
+            {
+                // The voice page is not necessarily visible at launch, but an opted-in background
+                // hotkey must still work from the tray or any other page.
+                GetOrCreateVoiceModule().OnActivated();
+            }
             NavScroll.IsEnabled = true;
             StartupPlaceholder.Visibility = Visibility.Collapsed;
             if (OfflineEnginePaths.UsingLegacy)

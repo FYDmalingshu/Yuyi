@@ -49,7 +49,7 @@
                             <Button Content="直接下载" Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="8,5"
                                     Margin="0,3,0,0" ToolTip="用浏览器直接下载内置清单里的文件" Click="ManualDownloadButton_Click" />
                             <Button Content="导入已下载文件…" Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="8,5"
-                                    Margin="0,3,0,0" ToolTip="选择浏览器下载的模型文件，校验大小和 SHA-256 后导入"
+                                    Margin="0,3,0,0" ToolTip="选择已下载的官方模型文件，校验大小和 SHA-256 后导入"
                                     Click="ImportModelButton_Click" />
                         </StackPanel>
                         <StackPanel Visibility="{Binding InstalledVisibility}">
@@ -106,8 +106,6 @@
                                Text="也可以把下载好的官方模型文件（.bin / .gguf）或运行库压缩包（.zip）直接拖到语译窗口，松开后会自动校验并导入。" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
-                    <Button x:Name="ImportCustomModelButton" Content="导入自定义模型…" Style="{StaticResource SecondaryButtonStyle}"
-                            Margin="0,0,8,0" Click="ImportCustomModelButton_Click" />
                     <Button x:Name="CheckUpdatesButton" Content="检查更新" Style="{StaticResource SecondaryButtonStyle}"
                             Margin="0,0,8,0" Click="CheckUpdatesButton_Click" />
                     <Button x:Name="RefreshButton" Content="重新检测" Style="{StaticResource SecondaryButtonStyle}"
@@ -146,81 +144,20 @@
 
             <Border Style="{StaticResource CardStyle}" Margin="0,22,0,0" Padding="20">
                 <StackPanel>
-                    <TextBlock Text="本机离线引擎检测" Style="{StaticResource SectionTitleStyle}" />
-                    <Grid Margin="0,14,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="16" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Border Background="#0C1627" BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="1" CornerRadius="12" Padding="14,12">
-                            <StackPanel>
-                                <TextBlock Text="Whisper 离线识别" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
-                                <TextBlock x:Name="WhisperRuntimeStatus" Margin="0,5,0,0" FontSize="15" FontWeight="SemiBold" />
-                                <TextBlock x:Name="WhisperRuntimeDetail" Margin="0,4,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
-                                <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
-                                    <Button Content="官网页面" Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="7,4"
-                                            Tag="whisper" Click="OpenRuntimeOfficialPage_Click" />
-                                    <Button Content="直接下载" Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="7,4"
-                                            Margin="5,0,0,0"
-                                            Tag="whisper" Click="ManualRuntimeDownloadButton_Click" />
-                                    <Button Content="导入运行库…" Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="7,4"
-                                            Margin="5,0,0,0" Tag="whisper" Click="ImportRuntimeButton_Click" />
-                                </StackPanel>
-                                <Expander x:Name="WhisperVersionExpander" Visibility="Collapsed" Margin="0,9,0,0"
-                                          Foreground="{StaticResource TextSecondaryBrush}">
-                                    <Expander.Header>
-                                        <TextBlock Text="可用版本" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" />
-                                    </Expander.Header>
-                                    <ItemsControl x:Name="WhisperVersionList" ItemTemplate="{StaticResource RuntimeVersionItemTemplate}"
-                                                  Margin="0,5,0,0" />
-                                </Expander>
-                            </StackPanel>
-                        </Border>
-                        <Border Grid.Column="2" Background="#0C1627" BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="1" CornerRadius="12" Padding="14,12">
-                            <StackPanel>
-                                <TextBlock Text="Qwen 离线翻译" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
-                                <TextBlock x:Name="LlamaRuntimeStatus" Margin="0,5,0,0" FontSize="15" FontWeight="SemiBold" />
-                                <TextBlock x:Name="LlamaRuntimeDetail" Margin="0,4,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
-                                <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
-                                    <Button Content="官网页面" Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="7,4"
-                                            Tag="llama" Click="OpenRuntimeOfficialPage_Click" />
-                                    <Button Content="直接下载" Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="7,4"
-                                            Margin="5,0,0,0"
-                                            Tag="llama" Click="ManualRuntimeDownloadButton_Click" />
-                                    <Button Content="导入运行库…" Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="7,4"
-                                            Margin="5,0,0,0" Tag="llama" Click="ImportRuntimeButton_Click" />
-                                </StackPanel>
-                                <Expander x:Name="LlamaVersionExpander" Visibility="Collapsed" Margin="0,9,0,0"
-                                          Foreground="{StaticResource TextSecondaryBrush}">
-                                    <Expander.Header>
-                                        <TextBlock Text="可用版本" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" />
-                                    </Expander.Header>
-                                    <ItemsControl x:Name="LlamaVersionList" ItemTemplate="{StaticResource RuntimeVersionItemTemplate}"
-                                                  Margin="0,5,0,0" />
-                                </Expander>
-                            </StackPanel>
-                        </Border>
-                    </Grid>
+                    <TextBlock Text="通用设置：离线引擎目录" Style="{StaticResource SectionTitleStyle}" />
+                    <TextBlock x:Name="EngineDirectoryText" Margin="0,10,0,0" FontSize="13" FontWeight="SemiBold"
+                               TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" />
+                    <TextBlock x:Name="EngineDirectoryHint" Margin="0,5,0,0" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}"
+                               TextWrapping="Wrap" LineHeight="18" />
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <Button Content="打开目录" Style="{StaticResource SmallButtonStyle}" Click="OpenEngineDirectory_Click" />
+                        <Button Content="更改目录…" Style="{StaticResource SmallButtonStyle}" Margin="8,0,0,0"
+                                Click="ChangeEngineDirectory_Click" />
+                        <Button x:Name="ResetEngineDirectoryButton" Content="使用默认位置" Style="{StaticResource SmallButtonStyle}"
+                                Margin="8,0,0,0" Click="ResetEngineDirectory_Click" />
+                    </StackPanel>
                     <TextBlock x:Name="DetectionMessage" Margin="0,12,0,0" Style="{StaticResource CaptionStyle}"
                                Foreground="{StaticResource TextMutedBrush}" />
-                    <Border Margin="0,14,0,0" Background="#0C1627" BorderBrush="{StaticResource BorderSoftBrush}"
-                            BorderThickness="1" CornerRadius="12" Padding="14,12">
-                        <StackPanel>
-                            <TextBlock Text="离线引擎目录" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
-                            <TextBlock x:Name="EngineDirectoryText" Margin="0,5,0,0" FontSize="13" FontWeight="SemiBold"
-                                       TextWrapping="Wrap" Foreground="{StaticResource TextPrimaryBrush}" />
-                            <TextBlock x:Name="EngineDirectoryHint" Margin="0,5,0,0" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}"
-                                       TextWrapping="Wrap" LineHeight="18" />
-                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                                <Button Content="打开目录" Style="{StaticResource SmallButtonStyle}" Click="OpenEngineDirectory_Click" />
-                                <Button Content="更改目录…" Style="{StaticResource SmallButtonStyle}" Margin="8,0,0,0"
-                                        Click="ChangeEngineDirectory_Click" />
-                                <Button x:Name="ResetEngineDirectoryButton" Content="使用默认位置" Style="{StaticResource SmallButtonStyle}"
-                                        Margin="8,0,0,0" Click="ResetEngineDirectory_Click" />
-                            </StackPanel>
-                        </StackPanel>
-                    </Border>
                 </StackPanel>
             </Border>
 
@@ -247,6 +184,7 @@
                 <TextBlock x:Name="MessageText" FontSize="12" TextWrapping="Wrap" LineHeight="20" />
             </Border>
 
+            <!-- 大分类：离线语音识别 -->
             <Grid Margin="0,23,0,11">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="离线语音识别" Style="{StaticResource SectionTitleStyle}" />
@@ -254,34 +192,134 @@
                         <TextBlock Text="可选下载" FontSize="10.5" Foreground="{StaticResource AccentBrush}" />
                     </Border>
                 </StackPanel>
-                <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11" Foreground="{StaticResource TextMutedBrush}"
-                           Text="共享同一个运行库；每个模型独立下载" />
+                <Button x:Name="ImportWhisperDownloadedButton" Content="+ 导入本地已下载…" Style="{StaticResource SecondaryButtonStyle}"
+                        FontSize="11.5" Padding="12,5" HorizontalAlignment="Right" Click="ImportWhisperDownloadedButton_Click" />
             </Grid>
-            <ItemsControl x:Name="WhisperList" ItemTemplate="{StaticResource ComponentItemTemplate}" />
+            <Border Style="{StaticResource CardStyle}" Padding="20">
+                <StackPanel>
+                    <TextBlock Text="Whisper" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                    <TextBlock Text="共享同一个运行库；每个模型独立下载" Margin="0,4,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                    <Border Background="#0C1627" BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="1" CornerRadius="12" Padding="14,12" Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock x:Name="WhisperRuntimeStatus" FontSize="15" FontWeight="SemiBold" />
+                            <TextBlock x:Name="WhisperRuntimeDetail" Margin="0,4,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
+                                <Button Content="官网页面" Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="7,4"
+                                        Tag="whisper" Click="OpenRuntimeOfficialPage_Click" />
+                                <Button Content="直接下载" Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="7,4"
+                                        Margin="5,0,0,0" Tag="whisper" Click="ManualRuntimeDownloadButton_Click" />
+                                <Button Content="导入运行库…" Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="7,4"
+                                        Margin="5,0,0,0" Tag="whisper" Click="ImportRuntimeButton_Click" />
+                            </StackPanel>
+                            <Expander x:Name="WhisperVersionExpander" Visibility="Collapsed" Margin="0,9,0,0"
+                                      Foreground="{StaticResource TextSecondaryBrush}">
+                                <Expander.Header>
+                                    <TextBlock Text="可用版本" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" />
+                                </Expander.Header>
+                                <ItemsControl x:Name="WhisperVersionList" ItemTemplate="{StaticResource RuntimeVersionItemTemplate}"
+                                              Margin="0,5,0,0" />
+                            </Expander>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="Whisper 模型"
+                               Margin="0,15,0,9" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+                    <ItemsControl x:Name="WhisperList" ItemTemplate="{StaticResource ComponentItemTemplate}" />
+                </StackPanel>
+            </Border>
 
-            <Grid Margin="0,15,0,11">
+            <!-- 大分类：离线文本翻译 -->
+            <Grid Margin="0,23,0,11">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="离线文本翻译" Style="{StaticResource SectionTitleStyle}" />
                     <Border Background="{StaticResource AccentSoftBrush}" CornerRadius="8" Padding="8,2" Margin="10,1,0,0" VerticalAlignment="Center">
                         <TextBlock Text="可选下载" FontSize="10.5" Foreground="{StaticResource AccentBrush}" />
                     </Border>
                 </StackPanel>
-                <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11" Foreground="{StaticResource TextMutedBrush}"
-                           Text="CPU 可运行；模型越大，质量越高也越慢" />
+                <Button x:Name="ImportLlamaDownloadedButton" Content="+ 导入本地已下载…" Style="{StaticResource SecondaryButtonStyle}"
+                        FontSize="11.5" Padding="12,5" HorizontalAlignment="Right" Click="ImportLlamaDownloadedButton_Click" />
             </Grid>
-            <ItemsControl x:Name="LlamaList" ItemTemplate="{StaticResource ComponentItemTemplate}" />
+            <Border Style="{StaticResource CardStyle}" Padding="20">
+                <StackPanel>
+                    <TextBlock Text="Qwen3" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                    <TextBlock Text="CPU 可运行；模型越大，质量越高也越慢" Margin="0,4,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                    <Border Background="#0C1627" BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="1" CornerRadius="12" Padding="14,12" Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock x:Name="LlamaRuntimeStatus" FontSize="15" FontWeight="SemiBold" />
+                            <TextBlock x:Name="LlamaRuntimeDetail" Margin="0,4,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
+                                <Button Content="官网页面" Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="7,4"
+                                        Tag="llama" Click="OpenRuntimeOfficialPage_Click" />
+                                <Button Content="直接下载" Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="7,4"
+                                        Margin="5,0,0,0" Tag="llama" Click="ManualRuntimeDownloadButton_Click" />
+                                <Button Content="导入运行库…" Style="{StaticResource GhostButtonStyle}" FontSize="11" Padding="7,4"
+                                        Margin="5,0,0,0" Tag="llama" Click="ImportRuntimeButton_Click" />
+                            </StackPanel>
+                            <Expander x:Name="LlamaVersionExpander" Visibility="Collapsed" Margin="0,9,0,0"
+                                      Foreground="{StaticResource TextSecondaryBrush}">
+                                <Expander.Header>
+                                    <TextBlock Text="可用版本" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" />
+                                </Expander.Header>
+                                <ItemsControl x:Name="LlamaVersionList" ItemTemplate="{StaticResource RuntimeVersionItemTemplate}"
+                                              Margin="0,5,0,0" />
+                            </Expander>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Text="Qwen3 模型"
+                               Margin="0,15,0,9" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+                    <ItemsControl x:Name="LlamaList" ItemTemplate="{StaticResource ComponentItemTemplate}" />
+                </StackPanel>
+            </Border>
+
+            <!-- 大分类：本地语音合成 -->
+            <Grid Margin="0,23,0,11">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="本地语音合成" Style="{StaticResource SectionTitleStyle}" />
+                    <Border Background="{StaticResource AccentSoftBrush}" CornerRadius="8" Padding="8,2" Margin="10,1,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="外部软件 · 可选" FontSize="10.5" Foreground="{StaticResource AccentBrush}" />
+                    </Border>
+                </StackPanel>
+                <Button x:Name="ImportVoiceboxDownloadedButton" Content="+ 导入本地已下载…" Style="{StaticResource SecondaryButtonStyle}"
+                        FontSize="11.5" Padding="12,5" HorizontalAlignment="Right" Click="ImportVoiceboxDownloadedButton_Click" />
+            </Grid>
+            <Border Style="{StaticResource CardStyle}" Padding="20">
+                <StackPanel>
+                    <TextBlock Text="Voicebox（外部 TTS 软件）" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                    <TextBlock Margin="0,5,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"
+                               Text="Voicebox 是独立软件，有自己的安装程序、界面和模型管理。语译只负责下载/检测/调用；音色、音调和高级效果在 Voicebox 里设置。" />
+                    <Border Background="#0C1627" BorderBrush="{StaticResource BorderSoftBrush}" BorderThickness="1" CornerRadius="12" Padding="14,12" Margin="0,12,0,0">
+                        <StackPanel>
+                            <TextBlock x:Name="VoiceboxStatusText" FontSize="15" FontWeight="SemiBold" />
+                            <TextBlock x:Name="VoiceboxDetailText" Margin="0,4,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <Button x:Name="VoiceboxDownloadButton" Content="下载并安装…" Style="{StaticResource SecondaryButtonStyle}"
+                                        FontSize="11.5" Padding="12,5" Click="VoiceboxDownloadButton_Click" />
+                                <Button x:Name="VoiceboxOfficialPageButton" Content="官网页面" Style="{StaticResource GhostButtonStyle}"
+                                        FontSize="11.5" Padding="10,5" Margin="8,0,0,0" Click="VoiceboxOfficialPageButton_Click" />
+                                <Button x:Name="VoiceboxOpenSettingsButton" Content="打开 TTS 设置" Style="{StaticResource GhostButtonStyle}"
+                                        FontSize="11.5" Padding="10,5" Margin="8,0,0,0" IsEnabled="False" Click="VoiceboxOpenSettingsButton_Click" />
+                                <Button x:Name="VoiceboxRefreshButton" Content="重新检测" Style="{StaticResource GhostButtonStyle}"
+                                        FontSize="11.5" Padding="10,5" Margin="8,0,0,0" Click="VoiceboxRefreshButton_Click" />
+                            </StackPanel>
+                            <TextBlock Margin="0,8,0,0" Style="{StaticResource CaptionStyle}" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"
+                                       Text="点击“下载并安装”会从 GitHub 下载 Voicebox 官方最新安装包，校验 SHA-256，然后等你确认后才打开安装程序。安装位置在所选离线引擎目录下 tts\voicebox。" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Border>
 
             <Border Style="{StaticResource CardStyle}" Margin="0,9,0,0" Padding="20">
                 <StackPanel>
                     <TextBlock Text="离线使用说明" Style="{StaticResource SectionTitleStyle}" />
                     <TextBlock Margin="0,9,0,0" Style="{StaticResource CaptionStyle}"
-                               Text="• 安装只是把文件放到你的电脑，不会常驻后台；选择离线引擎后，首次识别或翻译才会启动本地进程。" />
+                               Text="• Whisper / Qwen 安装只是把文件放到你的电脑，不会常驻后台；选择离线引擎后，首次识别或翻译才会启动本地进程。" />
                     <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
                                Text="• Whisper 运行库来自 ggml-org/whisper.cpp 官方发布；Qwen 运行库来自 ggml-org/llama.cpp 官方发布。模型文件来自 Qwen/whisper.cpp 的开源权重。" />
                     <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
                                Text="• 模型通过 hf-mirror 镜像优先下载，失败时自动改用 huggingface.co。下载完成后按清单中的大小和 SHA-256 校验，再移动到模型目录。" />
                     <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
-                               Text="• 也可以点“手动下载”在浏览器里下载官方文件，再点“导入已下载文件…”或“导入运行库…”。导入前会校验大小和 SHA-256，只接受内置清单对应的官方文件；不会运行你选择的任意程序。" />
+                               Text="• 也可以点“直接下载”或“导入本地已下载…”选择浏览器下载的模型/运行库。导入前会校验大小和 SHA-256；不会运行你选择的任意程序（Voicebox 安装包除外，且必须由你确认）。" />
+                    <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
+                               Text="• Voicebox 运行在后台上，第一次启动或加载模型可能较慢；它的模型由 Voicebox 自己下载。A 卡在 Windows 下通常使用 CPU 运行 Voicebox。" />
                     <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
                                Text="• 离线翻译模型在 CPU 上运行，首次加载会慢几秒；识别与翻译期间电脑会占用更多 CPU 和内存。你可以随时卸载模型。" />
                 </StackPanel>

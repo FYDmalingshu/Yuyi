@@ -27,6 +27,21 @@
                         <TextBlock Text="接口地址（完整 URL）" Style="{StaticResource FieldLabelStyle}" />
                         <TextBox x:Name="TtsEndpointBox" TextChanged="TtsField_Changed" />
                     </StackPanel>
+                    <Border x:Name="LocalTtsPanel" Visibility="Collapsed" Margin="0,14,0,0" Padding="14,12" CornerRadius="12"
+                            BorderThickness="1" Background="#0C1627" BorderBrush="{StaticResource BorderSoftBrush}">
+                        <StackPanel>
+                            <TextBlock x:Name="LocalTtsStatusText" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                            <TextBlock x:Name="LocalTtsHintText" Margin="0,5,0,0" Style="{StaticResource CaptionStyle}"
+                                       Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"
+                                       Text="音色、音调和高级效果在 Voicebox 里设置；语译只读取声音配置并调用合成接口。" />
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <Button x:Name="RefreshLocalTtsButton" Content="刷新音色" Style="{StaticResource GhostButtonStyle}"
+                                        FontSize="11.5" Padding="10,5" Click="RefreshLocalTtsButton_Click" />
+                                <Button x:Name="OpenLocalTtsSettingsButton" Content="打开 TTS 设置" Style="{StaticResource SecondaryButtonStyle}"
+                                        FontSize="11.5" Padding="12,5" Margin="8,0,0,0" Click="OpenLocalTtsSettingsButton_Click" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
                     <Grid Margin="0,15,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -62,6 +77,17 @@
                         <TextBox x:Name="TtsProxyBox" TextChanged="TtsField_Changed" />
                         <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}" Foreground="{StaticResource TextMutedBrush}"
                                    Text="留空则跟随 Windows 系统代理。" />
+                    </StackPanel>
+                    <StackPanel x:Name="TtsSpeedPanel" Visibility="Collapsed" Margin="0,15,0,0">
+                        <Grid>
+                            <TextBlock Text="语速" Style="{StaticResource FieldLabelStyle}" />
+                            <TextBlock x:Name="TtsSpeedValueText" HorizontalAlignment="Right" Margin="0,0,0,6" FontSize="12"
+                                       Foreground="{StaticResource AccentBrush}" Text="1.00x" />
+                        </Grid>
+                        <Slider x:Name="TtsSpeedSlider" Minimum="0.5" Maximum="2.0" TickFrequency="0.05" IsSnapToTickEnabled="True"
+                                ValueChanged="TtsSpeedSlider_ValueChanged" />
+                        <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}" Foreground="{StaticResource TextMutedBrush}"
+                                   Text="1.00x 为正常语速；只影响支持 speed 参数的本地 TTS 服务。" />
                     </StackPanel>
 
                     <Border Height="1" Background="{StaticResource BorderSoftBrush}" Margin="0,20,0,16" />

@@ -1,3 +1,4 @@
+using Yuyi.Core.Audio;
 using Yuyi.Core.Settings;
 
 namespace Yuyi.Core.Providers;
@@ -9,6 +10,8 @@ public static class EngineCatalog
         new("deepseek-asr", "DeepSeek 语音识别", "在线识别，按音频时长计费；语种自动判断，需要 DeepSeek API Key。", "在线", NeedsApiKey: true),
         new("openai-asr", "自定义 / OpenAI 兼容语音识别", "自己填接口地址、API Key 和模型名称；适用于 OpenAI 风格 /audio/transcriptions 的云端或本地中转服务（OpenAI、Groq、硅基流动、faster-whisper、Speaches 等）。", "在线", NeedsApiKey: true),
         new("local-whisper", "Whisper 离线识别", "安装离线识别组件后可用；音频不离开本机。", "离线", IsLocal: true),
+        new("local-qwen3-asr", "Qwen3-ASR 离线识别（GGUF，实验性）", "使用 Qwen3-ASR-GGUF 运行时和模型文件夹；需要选择运行目录和模型文件夹。支持 DirectML 加速，可用于字幕和语音转译；两边选择同一运行时和模型时共享一个本地服务。", "离线", IsLocal: true,
+            RiskNote: "实验性功能。需要 Qwen3-ASR-GGUF 运行环境（含 Python、qwen_asr_gguf、ONNX Runtime 和 llama.cpp 文件）以及对应的 Qwen3-ASR-GGUF 模型文件夹；语译不会自动下载这套运行时。字幕和语音转译可以选择不同引擎或不同模型，也可以共用同一份；共用时语音请求优先。", AvailableForVoice: true),
         new("windows-livecaptions", "Windows 实时字幕（系统级）", "复用 Windows 11 自带的设备端语音识别：免费、无需 API Key，但会采集系统整体播放声音，不能按游戏进程隔离。", "系统本机", IsLocal: true,
             RiskNote: "这项识别不是只采所选游戏：Windows 实时字幕采集的是系统正在播放的声音，可能混入开黑语音、音乐或浏览器。使用前请先按 Win+Ctrl+L 打开“实时字幕”，安装所需语言包，并把实时字幕的源语言设为与语译一致（默认英语）。开始监听后，语译会自动最小化 Windows 实时字幕窗口，只显示语译浮窗；停止监听时会恢复系统窗口。本程序不控制 Windows 的识别模型、语言或准确度。",
             AvailableForVoice: false),
@@ -57,6 +60,7 @@ public static class EngineCatalog
         "deepseek-asr" => new EngineConfig { Endpoint = "https://api.deepseek.com/v1/tools/asr" },
         "openai-asr" => new EngineConfig { Endpoint = "https://api.openai.com/v1/audio/transcriptions", Model = "whisper-1" },
         "local-whisper" => new EngineConfig(),
+        "local-qwen3-asr" => new EngineConfig(),
         "deepseek-chat" => new EngineConfig { Endpoint = "https://api.deepseek.com/chat/completions", Model = "deepseek-flash" },
         "google-cloud" => new EngineConfig { Endpoint = "https://translation.googleapis.com/language/translate/v2" },
         "google-free" => new EngineConfig { Endpoint = "https://translate.googleapis.com/translate_a/single" },
@@ -108,9 +112,15 @@ public static class EngineCatalog
         s.SttConfigs.Remove(""); s.TranslationConfigs.Remove("");
         s.SourceLanguage = string.IsNullOrWhiteSpace(s.SourceLanguage) ? "en" : s.SourceLanguage;
         s.TargetLanguage = string.IsNullOrWhiteSpace(s.TargetLanguage) ? "zh-CN" : s.TargetLanguage;
+        s.AudioSourceKind = string.Equals(s.AudioSourceKind, SubtitleCaptureModes.PlaybackDevice, StringComparison.OrdinalIgnoreCase)
+            ? SubtitleCaptureModes.PlaybackDevice
+            : SubtitleCaptureModes.Window;
+        s.CaptureOutputDeviceId ??= "";
+        s.CaptureOutputDeviceName ??= "";
         s.Sensitivity = Math.Clamp(s.Sensitivity, 0, 100);
         s.EndSilenceMs = Math.Clamp(s.EndSilenceMs, 250, 1600);
         s.MaxSegmentSeconds = Math.Clamp(s.MaxSegmentSeconds, 4, 30);
+        s.VadPreset = VadPresets.Normalize(s.VadPreset);
         s.Overlay ??= new OverlaySettings();
         s.Overlay.RecentLines = Math.Clamp(s.Overlay.RecentLines, 1, 8);
         s.Overlay.FontSize = Math.Clamp(s.Overlay.FontSize, 16, 64);

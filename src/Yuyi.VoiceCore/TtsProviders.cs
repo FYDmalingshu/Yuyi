@@ -287,17 +287,48 @@ public sealed class OpenAiCompatibleTtsProvider : ITextToSpeechProvider
     }
 }
 
+public sealed class VoiceboxTtsProvider : ITextToSpeechProvider
+{
+    public string Id => "voicebox-tts";
+
+    public async Task<TtsAudio> SynthesizeAsync(string text, EngineConfig config, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(config.Endpoint)) throw new ProviderException("还没有填写本地 TTS 服务地址。");
+        if (string.IsNullOrWhiteSpace(config.Voice))
+            throw new ProviderException("还没有选择 Voicebox 音色。请先启动 Voicebox，点“刷新音色”后选择；也可以直接填写声音配置名。");
+        var payload = new Dictionary<string, object?>
+        {
+            ["model"] = string.IsNullOrWhiteSpace(config.Model) ? "tts-1" : config.Model.Trim(),
+            ["input"] = text,
+            ["voice"] = config.Voice.Trim(),
+            ["response_format"] = "wav",
+            ["speed"] = Math.Clamp(config.Speed <= 0 ? 1.0 : config.Speed, 0.25, 4.0),
+        };
+        try
+        {
+            var data = await TtsHttp.PostJsonAsync("本地 TTS（Voicebox）", config, payload, bearer: false, cancellationToken).ConfigureAwait(false);
+            return new TtsAudio(data, "audio/wav");
+        }
+        catch (ProviderException ex) when (ex.InnerException is HttpRequestException)
+        {
+            throw new ProviderException("连接不上本地 TTS 服务（Voicebox）。请先启动 Voicebox，确认它的本地接口已就绪，再重试。", null, ex);
+        }
+    }
+}
+
 public static class TtsEngineRegistry
 {
     private static readonly WindowsSapiTtsProvider Sapi = new();
     private static readonly DeepSeekTtsProvider DeepSeek = new();
     private static readonly OpenAiCompatibleTtsProvider OpenAi = new();
+    private static readonly VoiceboxTtsProvider Voicebox = new();
 
     public static ITextToSpeechProvider Create(string id) => id.ToLowerInvariant() switch
     {
         "windows-sapi" => Sapi,
         "deepseek-tts" => DeepSeek,
         "openai-tts" => OpenAi,
+        "voicebox-tts" => Voicebox,
         _ => throw new ProviderException($"不支持的语音合成引擎：{id}"),
     };
 
@@ -307,6 +338,7 @@ public static class TtsEngineRegistry
     {
         if (ttsEngineId == "windows-sapi") return GetSapiVoices().Select(x => x.Name).ToList();
         if (ttsEngineId == "deepseek-tts") return new[] { "stella", "tide" };
+        if (ttsEngineId == "voicebox-tts") return Array.Empty<string>();
         return new[] { "alloy", "ash", "ballad", "coral", "echo", "fable", "onyx", "nova", "sage", "shimmer", "verse" };
     }
 }

@@ -7,9 +7,12 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using Microsoft.Win32;
 using Yuyi.Core;
+using Yuyi.App.Modules.Voice;
 using Yuyi.Core.Components;
 using Yuyi.Core.Logging;
 using Yuyi.Core.Providers;
+using Yuyi.Core.Settings;
+using Yuyi.VoiceCore;
 using Forms = System.Windows.Forms;
 
 namespace Yuyi.App.Views;
@@ -57,6 +60,7 @@ public partial class ComponentsPage : UserControl
     private List<RuntimeLatestRelease> _whisperRuntimeVersions = new();
     private List<RuntimeLatestRelease> _llamaRuntimeVersions = new();
     private readonly HashSet<string> _queuedValidations = new(StringComparer.OrdinalIgnoreCase);
+    private int _voiceboxStatusRefreshId;
 
     public ComponentsPage()
     {
@@ -456,6 +460,7 @@ public partial class ComponentsPage : UserControl
         DetectionMessage.Foreground = (Brush)FindResource(readyCount == 0 && pendingCount == 0 ? "TextMutedBrush" : "TextSecondaryBrush");
         UpdateEngineDirectoryUi();
         if (validationPaths.Count > 0) _ = ValidateModelsAsync(validationPaths);
+        _ = RefreshVoiceboxStatusAsync();
     }
 
     private async Task ValidateModelsAsync(IReadOnlyList<string> paths)
@@ -484,6 +489,217 @@ public partial class ComponentsPage : UserControl
             foreach (var path in todo) _queuedValidations.Remove(path);
         }
         if (changed && !_busy) RefreshView();
+    }
+
+    private async Task RefreshVoiceboxStatusAsync()
+    {
+        var requestId = ++_voiceboxStatusRefreshId;
+        var cfg = VoiceModuleServices.Settings.TtsConfigs.TryGetValue("voicebox-tts", out var voiceboxConfig)
+            ? voiceboxConfig
+            : new EngineConfig { Endpoint = VoiceboxService.DefaultSpeechEndpoint, Model = "tts-1" };
+        VoiceboxStatusText.Text = "正在检测 Voicebox…";
+        VoiceboxStatusText.Foreground = (Brush)FindResource("TextSecondaryBrush");
+        VoiceboxDetailText.Text = "正在检查本机 Voicebox 安装状态和本地服务。";
+        var connection = await VoiceboxService.CheckAsync(cfg);
+        if (requestId != _voiceboxStatusRefreshId) return;
+        var executable = VoiceboxService.FindExecutable(VoiceModuleServices.Settings);
+        if (connection.Connected)
+        {
+            VoiceboxStatusText.Text = "服务已连接";
+            VoiceboxStatusText.Foreground = (Brush)FindResource("SuccessBrush");
+            VoiceboxDetailText.Text = (string.IsNullOrWhiteSpace(connection.Version) ? connection.Message : $"{connection.Message} 版本 {connection.Version}。")
+                + " 音色、音调和高级效果请在 Voicebox 里设置。";
+        }
+        else if (!string.IsNullOrWhiteSpace(executable))
+        {
+            VoiceboxStatusText.Text = "已安装，但服务没有启动";
+            VoiceboxStatusText.Foreground = (Brush)FindResource("WarningBrush");
+            VoiceboxDetailText.Text = $"程序：{executable}。请先打开 Voicebox，等到它的本地服务就绪后再点“重新检测”。";
+        }
+        else
+        {
+            VoiceboxStatusText.Text = "未安装";
+            VoiceboxStatusText.Foreground = (Brush)FindResource("TextSecondaryBrush");
+            VoiceboxDetailText.Text = "点击“下载并安装…”会下载 Voicebox 官方安装包，校验 SHA-256 后由你确认安装。";
+        }
+        VoiceboxOpenSettingsButton.IsEnabled = connection.Connected || !string.IsNullOrWhiteSpace(executable);
+    }
+
+    private async void ImportWhisperDownloadedButton_Click(object sender, RoutedEventArgs e) => await ImportDownloadedModelAsync("whisper");
+
+    private async void ImportLlamaDownloadedButton_Click(object sender, RoutedEventArgs e) => await ImportDownloadedModelAsync("llama");
+
+    private async Task ImportDownloadedModelAsync(string kind)
+    {
+        if (_busy)
+        {
+            ShowMessage("当前有下载或导入任务。请先等它完成，再导入已下载的文件。", true);
+            return;
+        }
+        var dialog = new OpenFileDialog
+        {
+            Title = kind == "whisper" ? "选择已下载的 Whisper 模型文件" : "选择已下载的 Qwen3 模型文件",
+            CheckFileExists = true,
+            Multiselect = false,
+            Filter = kind == "whisper"
+                ? "Whisper 模型 (*.bin)|*.bin|所有文件 (*.*)|*.*"
+                : "Qwen 模型 (*.gguf)|*.gguf|所有文件 (*.*)|*.*",
+        };
+        if (dialog.ShowDialog() != true) return;
+        var fileName = Path.GetFileName(dialog.FileName);
+        var isBuiltIn = kind == "whisper"
+            ? OfflineEngineCatalog.WhisperModels.Any(x => x.FileName.Equals(fileName, StringComparison.OrdinalIgnoreCase))
+            : OfflineEngineCatalog.LlamaModels.Any(x => x.FileName.Equals(fileName, StringComparison.OrdinalIgnoreCase));
+        if (isBuiltIn)
+        {
+            RefreshView();
+            var item = (kind == "whisper" ? _whisperItems : _llamaItems).FirstOrDefault(x => x.FileName.Equals(fileName, StringComparison.OrdinalIgnoreCase));
+            if (item is not null)
+            {
+                await RunModelImportAsync(item, dialog.FileName);
+                return;
+            }
+        }
+        await ImportCustomModelAsync(dialog.FileName);
+    }
+
+    private void ImportVoiceboxDownloadedButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            ShowMessage("当前有下载或导入任务。请先等它完成，再选择 Voicebox 安装包。", true);
+            return;
+        }
+        var dialog = new OpenFileDialog
+        {
+            Title = "选择已下载的 Voicebox 安装包或已安装的 Voicebox.exe",
+            CheckFileExists = true,
+            Multiselect = false,
+            Filter = "Voicebox 安装包或程序 (*.msi;*.exe)|*.msi;*.exe|所有文件 (*.*)|*.*",
+        };
+        if (dialog.ShowDialog() != true) return;
+        var path = dialog.FileName;
+        var name = Path.GetFileName(path);
+        var ext = Path.GetExtension(path).ToLowerInvariant();
+        if (!name.Contains("voicebox", StringComparison.OrdinalIgnoreCase))
+        {
+            ShowMessage("请选择 Voicebox 的安装包（.msi）或 Voicebox.exe。", true);
+            return;
+        }
+
+        if (ext == ".exe" && name.Equals("Voicebox.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            VoiceModuleServices.Settings.VoiceboxExecutablePath = path;
+            VoiceModuleServices.Save();
+            ShowMessage("已记录 Voicebox 程序路径。点击“打开 TTS 设置”即可打开它。", false);
+            _ = RefreshVoiceboxStatusAsync();
+            return;
+        }
+
+        if (ext is ".msi" or ".exe")
+        {
+            var confirm = MessageBox.Show(
+                "即将打开所选的 Voicebox 安装包/安装程序。安装过程由 Voicebox 自己的安装向导处理，语译不会静默安装。\n\n继续吗？",
+                "打开 Voicebox 安装程序", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (confirm != MessageBoxResult.Yes) return;
+            try
+            {
+                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+                ShowMessage("已打开 Voicebox 安装程序。安装完成后回到这里点“重新检测”。", false);
+            }
+            catch (Exception ex)
+            {
+                ShowMessage("无法打开 Voicebox 安装程序：" + ex.Message, true);
+            }
+            return;
+        }
+        ShowMessage("Voicebox 只支持选择 .msi 安装包或 Voicebox.exe。", true);
+    }
+
+    private async void VoiceboxDownloadButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            ShowMessage("当前有下载或导入任务，请等它结束再下载 Voicebox。", true);
+            return;
+        }
+        _isDownloadingModel = false;
+        BeginImportUi("准备下载 Voicebox…", "正在查询 Voicebox 官方最新版本…", "取消下载");
+        try
+        {
+            var release = await VoiceboxService.GetLatestInstallerAsync(_downloadCts!.Token);
+            ProgressTitle.Text = $"下载 Voicebox {release.TagName}";
+            ProgressDetail.Text = "正在下载官方安装包，完成后会校验 SHA-256。";
+            var progress = new Progress<VoiceboxDownloadProgress>(p =>
+            {
+                if (!_busy) return;
+                DownloadProgress.Value = p.Total > 0 ? Math.Clamp(p.Bytes * 100.0 / p.Total, 0, 100) : 0;
+                ProgressSize.Text = $"{ComponentProgress.FormatBytes(p.Bytes)} / {ComponentProgress.FormatBytes(p.Total)}";
+            });
+            var path = await VoiceboxService.DownloadInstallerAsync(release, progress, _downloadCts.Token);
+            ProgressDetail.Text = "下载完成，SHA-256 校验通过。";
+            var answer = MessageBox.Show(
+                $"Voicebox {release.TagName} 安装包已下载到：\n{path}\n\nSHA-256 校验通过。现在打开安装程序吗？\n安装过程由 Voicebox 自己的安装向导处理。",
+                "Voicebox 安装包", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            if (answer == MessageBoxResult.Yes)
+            {
+                try
+                {
+                    Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+                    ShowMessage("已打开 Voicebox 安装程序。安装完成后回到这里点“重新检测”。", false);
+                }
+                catch (Exception ex)
+                {
+                    ShowMessage("安装包已下载并通过校验，但无法打开安装程序：" + ex.Message + "\n文件位置：" + path, true);
+                }
+            }
+            else
+            {
+                ShowMessage("Voicebox 安装包已下载并通过 SHA-256 校验，可稍后点击“+ 导入本地已下载…”打开它。", false);
+            }
+            UpdateSummaryText.Visibility = Visibility.Visible;
+            UpdateSummaryText.Text = $"Voicebox 安装包已保存到：{path}";
+        }
+        catch (OperationCanceledException)
+        {
+            ShowMessage("Voicebox 下载已取消，未完成的临时文件已清理。", true);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("voicebox installer download failed", ex);
+            ShowMessage("Voicebox 下载失败：" + ex.Message, true);
+        }
+        finally
+        {
+            EndImportUi();
+            RefreshView();
+        }
+    }
+
+    private void VoiceboxOpenSettingsButton_Click(object sender, RoutedEventArgs e)
+    {
+        var ok = VoiceboxService.TryOpenSettings(VoiceModuleServices.Settings, out var message);
+        ShowMessage(message, !ok);
+        _ = RefreshVoiceboxStatusAsync();
+    }
+
+    private void VoiceboxOfficialPageButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(VoiceboxService.DownloadPageUrl) { UseShellExecute = true });
+            ShowMessage("已在浏览器打开 Voicebox 官方页面。", false);
+        }
+        catch (Exception ex)
+        {
+            ShowMessage("无法打开浏览器，请手动访问：" + VoiceboxService.DownloadPageUrl + "（" + ex.Message + "）", true);
+        }
+    }
+
+    private void VoiceboxRefreshButton_Click(object sender, RoutedEventArgs e)
+    {
+        RefreshView();
+        ShowMessage("正在重新检测本地引擎和 Voicebox 服务。", false);
     }
 
     private void UpdateEngineDirectoryUi()
@@ -944,7 +1160,10 @@ public partial class ComponentsPage : UserControl
 
         _busy = true;
         RefreshButton.IsEnabled = false;
-        ImportCustomModelButton.IsEnabled = false;
+        ImportWhisperDownloadedButton.IsEnabled = false;
+        ImportLlamaDownloadedButton.IsEnabled = false;
+        ImportVoiceboxDownloadedButton.IsEnabled = false;
+        VoiceboxDownloadButton.IsEnabled = false;
         WhisperList.IsEnabled = false;
         LlamaList.IsEnabled = false;
         try
@@ -966,7 +1185,10 @@ public partial class ComponentsPage : UserControl
         {
             _busy = false;
             RefreshButton.IsEnabled = true;
-            ImportCustomModelButton.IsEnabled = true;
+            ImportWhisperDownloadedButton.IsEnabled = true;
+            ImportLlamaDownloadedButton.IsEnabled = true;
+            ImportVoiceboxDownloadedButton.IsEnabled = true;
+            VoiceboxDownloadButton.IsEnabled = true;
             WhisperList.IsEnabled = true;
             LlamaList.IsEnabled = true;
             RefreshView();
@@ -1039,6 +1261,10 @@ public partial class ComponentsPage : UserControl
     {
         _busy = true;
         _downloadCts = new CancellationTokenSource();
+        ImportWhisperDownloadedButton.IsEnabled = false;
+        ImportLlamaDownloadedButton.IsEnabled = false;
+        ImportVoiceboxDownloadedButton.IsEnabled = false;
+        VoiceboxDownloadButton.IsEnabled = false;
         WhisperList.IsEnabled = false;
         LlamaList.IsEnabled = false;
         RefreshButton.IsEnabled = false;
@@ -1061,6 +1287,10 @@ public partial class ComponentsPage : UserControl
         ProgressCard.Visibility = Visibility.Collapsed;
         CancelDownloadButton.Content = "取消下载";
         PauseDownloadButton.Visibility = Visibility.Collapsed;
+        ImportWhisperDownloadedButton.IsEnabled = true;
+        ImportLlamaDownloadedButton.IsEnabled = true;
+        ImportVoiceboxDownloadedButton.IsEnabled = true;
+        VoiceboxDownloadButton.IsEnabled = true;
         WhisperList.IsEnabled = true;
         LlamaList.IsEnabled = true;
         RefreshButton.IsEnabled = true;

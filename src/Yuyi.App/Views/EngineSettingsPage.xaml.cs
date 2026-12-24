@@ -2,6 +2,8 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using Microsoft.Win32;
+using Yuyi.Core.Memory;
 using Yuyi.Core.Models;
 using Yuyi.Core.Providers;
 using Yuyi.Core.Settings;
@@ -95,6 +97,7 @@ public partial class EngineSettingsPage : UserControl
         SetSelectedId(descriptor.Id);
         ApplyDescriptor(descriptor);
         LoadFields(descriptor);
+        UpdateLocalModelNotice();
         UpdateLanguageUi();
         UpdateOptionsSupportState();
         if (resetDirty) _dirty = false;
@@ -105,7 +108,8 @@ public partial class EngineSettingsPage : UserControl
     {
         if (_loading) return;
         if (EngineCombo.SelectedItem is not EngineDescriptor next) return;
-        if (_currentDescriptor is not null && !_currentDescriptor.IsLocal)
+        if (_currentDescriptor is not null &&
+            (!_currentDescriptor.IsLocal || _currentDescriptor.Id.Equals("local-qwen3-asr", StringComparison.OrdinalIgnoreCase)))
         {
             CommitFields(_currentDescriptor);
         }
@@ -115,6 +119,7 @@ public partial class EngineSettingsPage : UserControl
         _loading = true;
         ApplyDescriptor(next);
         LoadFields(next);
+        UpdateLocalModelNotice();
         UpdateLanguageUi();
         UpdateOptionsSupportState();
         _loading = false;
@@ -134,8 +139,20 @@ public partial class EngineSettingsPage : UserControl
         var isLocal = descriptor.IsLocal;
         OnlineFieldsPanel.Visibility = isLocal ? Visibility.Collapsed : Visibility.Visible;
         LocalNoticePanel.Visibility = isLocal ? Visibility.Visible : Visibility.Collapsed;
+        QwenLocalPanel.Visibility = Visibility.Collapsed;
         if (isLocal)
         {
+            if (id == "local-qwen3-asr")
+            {
+                LocalModelPanel.Visibility = Visibility.Collapsed;
+                QwenLocalPanel.Visibility = Visibility.Visible;
+                ConfigSubtitle.Text = "实验性离线方式：使用 Qwen3-ASR-GGUF 运行目录和模型文件夹；语译本体不包含这套运行时。";
+                LocalNoticePanel.Background = (Brush)FindResource("WarningSoftBrush");
+                LocalNoticePanel.BorderBrush = (Brush)FindResource("WarningBrush");
+                LocalNoticeText.Foreground = (Brush)FindResource("WarningBrush");
+                LocalNoticeText.Text = "请先选择包含 python.exe 和 qwen_asr_gguf 的运行目录，以及包含编码器 ONNX 和 GGUF 文件的 Qwen3-ASR-GGUF 模型文件夹。当前是实验性本地识别，支持 DirectML 加速。";
+                return;
+            }
             if (id == "windows-livecaptions")
             {
                 LocalModelPanel.Visibility = Visibility.Collapsed;
@@ -419,6 +436,21 @@ public partial class EngineSettingsPage : UserControl
         if (_currentDescriptor is null || !_currentDescriptor.IsLocal) return;
         var id = _currentDescriptor.Id.ToLowerInvariant();
         if (id == "windows-livecaptions") return;
+        if (id == "local-qwen3-asr")
+        {
+            var qwenRuntimeReady = QwenRuntimeLooksValid(QwenRuntimeBox.Text);
+            var qwenModelReady = QwenModelLooksValid(QwenModelBox.Text);
+            var qwenReady = qwenRuntimeReady && qwenModelReady;
+            LocalNoticePanel.Background = (Brush)FindResource(qwenReady ? "SuccessSoftBrush" : "WarningSoftBrush");
+            LocalNoticePanel.BorderBrush = (Brush)FindResource(qwenReady ? "SuccessBrush" : "WarningBrush");
+            LocalNoticeText.Foreground = (Brush)FindResource(qwenReady ? "SuccessBrush" : "WarningBrush");
+            LocalNoticeText.Text = qwenReady
+                ? "运行目录和模型文件夹已选择。点击“保存并应用”后，下次开始监听会启动 Qwen3-ASR 本地服务；首次加载模型可能需要几秒。"
+                : !qwenRuntimeReady
+                    ? "请选择包含 python.exe 和 qwen_asr_gguf 的运行目录。"
+                    : "请选择包含编码器 ONNX 和 GGUF 文件的 Qwen3-ASR-GGUF 模型文件夹。";
+            return;
+        }
         var runtimeReady = _isStt ? LocalEngineLocator.IsWhisperRuntimeInstalled : LocalEngineLocator.IsLlamaRuntimeInstalled;
         var choice = LocalModelCombo.SelectedItem as LocalModelChoice;
         var ready = runtimeReady && choice is not null;
@@ -452,6 +484,8 @@ public partial class EngineSettingsPage : UserControl
         RequestTemplateBox.Text = config.RequestTemplate;
         ResponsePathBox.Text = config.ResponsePath;
         ProxyUrlBox.Text = config.ProxyUrl;
+        QwenRuntimeBox.Text = config.RuntimePath;
+        QwenModelBox.Text = config.Model;
         _loading = wasLoading;
     }
 
@@ -469,9 +503,59 @@ public partial class EngineSettingsPage : UserControl
             config.ResponsePath = ResponsePathBox.Text.Trim();
             config.ProxyUrl = ProxyUrlBox.Text.Trim();
         }
+        else if (descriptor.Id.Equals("local-qwen3-asr", StringComparison.OrdinalIgnoreCase))
+        {
+            var config = GetConfigs()[descriptor.Id];
+            config.RuntimePath = QwenRuntimeBox.Text.Trim();
+            config.Model = QwenModelBox.Text.Trim();
+        }
     }
 
     private void Field_Changed(object sender, TextChangedEventArgs e) => MarkDirty();
+
+    private void QwenField_Changed(object sender, TextChangedEventArgs e)
+    {
+        MarkDirty();
+        if (!_loading && _currentDescriptor is not null) UpdateLocalModelNotice();
+    }
+
+    private void QwenRuntimeBrowseButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog { Title = "选择包含 python.exe 和 qwen_asr_gguf 的运行目录" };
+        if (dialog.ShowDialog(Window.GetWindow(this)) == true) QwenRuntimeBox.Text = dialog.FolderName;
+    }
+
+    private void QwenModelBrowseButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog { Title = "选择 Qwen3-ASR-GGUF 模型文件夹" };
+        if (dialog.ShowDialog(Window.GetWindow(this)) == true) QwenModelBox.Text = dialog.FolderName;
+    }
+
+    private static bool QwenRuntimeLooksValid(string path)
+    {
+        try
+        {
+            var root = (path ?? "").Trim();
+            return root.Length > 0 &&
+                   File.Exists(Path.Combine(root, "python.exe")) &&
+                   Directory.Exists(Path.Combine(root, "Lib", "site-packages", "qwen_asr_gguf"));
+        }
+        catch { return false; }
+    }
+
+    private static bool QwenModelLooksValid(string path)
+    {
+        try
+        {
+            var root = (path ?? "").Trim();
+            return root.Length > 0 &&
+                   Directory.Exists(root) &&
+                   File.Exists(Path.Combine(root, "qwen3_asr_encoder_frontend.int4.onnx")) &&
+                   File.Exists(Path.Combine(root, "qwen3_asr_encoder_backend.int4.onnx")) &&
+                   File.Exists(Path.Combine(root, "qwen3_asr_llm.q4_k.gguf"));
+        }
+        catch { return false; }
+    }
 
     private void ApiKeyBox_PasswordChanged(object sender, RoutedEventArgs e) => MarkDirty();
 
@@ -491,7 +575,24 @@ public partial class EngineSettingsPage : UserControl
     private void SaveButton_Click(object sender, RoutedEventArgs e)
     {
         if (_currentDescriptor is null) return;
-        if (_currentDescriptor.IsLocal && !_currentDescriptor.Id.Equals("windows-livecaptions", StringComparison.OrdinalIgnoreCase))
+        if (_currentDescriptor.IsLocal &&
+            _currentDescriptor.Id.Equals("local-qwen3-asr", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!QwenRuntimeLooksValid(QwenRuntimeBox.Text))
+            {
+                ShowMessage("请选择有效的 Qwen3-ASR-GGUF 运行目录（包含 python.exe 和 qwen_asr_gguf）。", true);
+                return;
+            }
+            if (!QwenModelLooksValid(QwenModelBox.Text))
+            {
+                ShowMessage("请选择有效的 Qwen3-ASR-GGUF 模型文件夹（包含编码器 ONNX 和 GGUF 文件）。", true);
+                return;
+            }
+            var qwenConfig = GetConfigs()[_currentDescriptor.Id];
+            qwenConfig.RuntimePath = QwenRuntimeBox.Text.Trim();
+            qwenConfig.Model = QwenModelBox.Text.Trim();
+        }
+        else if (_currentDescriptor.IsLocal && !_currentDescriptor.Id.Equals("windows-livecaptions", StringComparison.OrdinalIgnoreCase))
         {
             if (LocalModelCombo.SelectedItem is not LocalModelChoice localModel)
             {
@@ -536,7 +637,8 @@ public partial class EngineSettingsPage : UserControl
             var s = AppServices.Settings.Subtitle;
             ContextAwareToggle.IsChecked = s.ContextAwareEnabled;
             ContextCountCombo.SelectedItem = Math.Clamp(s.ContextSentenceCount, 1, 5).ToString();
-            GlossaryBox.Text = string.Join(Environment.NewLine, s.Glossary.Select(x => x.Source + "=" + x.Target));
+            GlossaryBox.Text = string.Join(Environment.NewLine,
+                TranslationMemoryStore.GetGlossary(s.SourceLanguage, s.TargetLanguage).Select(x => x.Source + "=" + x.Target));
             _optionsDirty = false;
             OptionsMessage.Text = "";
         }
@@ -622,10 +724,10 @@ public partial class EngineSettingsPage : UserControl
         var s = AppServices.Settings.Subtitle;
         s.ContextAwareEnabled = ContextAwareToggle.IsChecked == true;
         s.ContextSentenceCount = int.TryParse(ContextCountCombo.SelectedItem as string, out var count) ? count : 3;
-        s.Glossary = ParseGlossary(GlossaryBox.Text);
+        TranslationMemoryStore.SetGlossary(ParseGlossary(GlossaryBox.Text), s.SourceLanguage, s.TargetLanguage);
         AppServices.Save();
         LoadTranslationOptions();
-        OptionsMessage.Text = "上下文与术语表已保存；下次开始监听时使用。";
+        OptionsMessage.Text = "上下文与术语表已保存；术语表已写入本地 remembered.json，下次开始监听时使用。";
         OptionsMessage.Foreground = (Brush)FindResource("AccentBrush");
     }
 

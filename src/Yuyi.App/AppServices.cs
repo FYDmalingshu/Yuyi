@@ -66,6 +66,18 @@ public static class AppServices
 
         if (descriptor.IsLocal)
         {
+            if (descriptor.Id.Equals("local-qwen3-asr", StringComparison.OrdinalIgnoreCase))
+            {
+                if (LocalQwenAsrSttProvider.IsRuntimeDirectoryValid(cfg.RuntimePath) &&
+                    LocalQwenAsrSttProvider.IsModelDirectoryValid(cfg.Model))
+                {
+                    message = "";
+                    return true;
+                }
+                message = "Qwen3-ASR 离线识别还需要有效的 Qwen3-ASR-GGUF 运行目录和模型文件夹，请到“识别引擎”页配置后再开始监听。";
+                return false;
+            }
+
             if (LocalEngineLocator.LocalWhisperReady(cfg.Model))
             {
                 message = "";

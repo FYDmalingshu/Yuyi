@@ -16,6 +16,7 @@ namespace Yuyi.App.Views;
 /// <summary>A click-through, non-activating caption layer that can sit above borderless games.</summary>
 public partial class OverlayWindow : Window
 {
+    private const double DefaultCenterRatio = 0.55;
     private double _targetBackgroundOpacity = 0.84;
     private double _bottomOffset = 96;
     private bool _showOriginal = true;
@@ -33,19 +34,10 @@ public partial class OverlayWindow : Window
     private bool _locked = true;
     private readonly List<CaptionEntry> _currentLines = new();
     private string? _waitingMessage;
-    private readonly DispatcherTimer _revealTimer = new() { Interval = TimeSpan.FromMilliseconds(32) };
-    private Guid _revealEntryId;
-    private string _revealFullText = "";
-    private int _revealCount;
-    private int _revealStep = 1;
-    private string? _fittedOriginalSource;
-    private string _fittedOriginal = "";
-    private double _fittedOriginalWidth = -1;
 
     public OverlayWindow()
     {
         InitializeComponent();
-        _revealTimer.Tick += (_, _) => AdvanceReveal();
         SizeChanged += (_, _) => Reposition();
         Loaded += (_, _) => { _initialized = true; Reposition(); };
         VoiceStatusLamp.StateChanged += OnVoiceLampStateChanged;
@@ -79,7 +71,6 @@ public partial class OverlayWindow : Window
         OriginalText.Foreground = _originalBrush;
         OriginalText.FontSize = Math.Max(12, settings.OriginalFontSize);
         OriginalText.LineHeight = Math.Ceiling(Math.Max(12, settings.OriginalFontSize) * 1.42);
-        _fittedOriginalSource = null;
         TranslatedText.FontSize = settings.FontSize;
         TranslatedText.Foreground = _translatedBrush;
         TranslatedText.FontWeight = FontWeights.Bold;
@@ -168,7 +159,13 @@ public partial class OverlayWindow : Window
         return brush;
     }
 
-    /// <summary>Previous translations and the current translation form one continuous, uniformly styled paragraph.</summary>
+    /// <summary>
+    /// The overlay is a two-row lyrics-style ticker centered slightly right of the screen.
+    /// The original row keeps whole sentences and drops the oldest whole sentences when
+    /// they do not fit. The translation row is clipped character by character from the
+    /// left instead. An oversized latest single sentence stays complete and wraps, so
+    /// the window can grow temporarily.
+    /// </summary>
     public void ShowCaptions(IReadOnlyList<CaptionEntry> linesChronological)
     {
         _currentLines.Clear();
@@ -182,48 +179,119 @@ public partial class OverlayWindow : Window
         _waitingMessage = null;
         var current = _currentLines[^1];
         Panel.Opacity = 1;
-        OriginalText.Text = FitOriginalToTwoLines(current.Original);
-        OriginalText.Visibility = _showOriginal ? Visibility.Visible : Visibility.Collapsed;
-        var translating = current.Stage == CaptionStage.Translating;
-        string displayedTranslation;
-        if (translating)
+
+        var width = Math.Max(80, Width - 62);
+        var maxOriginalCount = Math.Min(_currentLines.Count, Math.Max(1, _settings?.RecentLines ?? 4) + 1);
+        var originalTake = 1;
+        if (_showOriginal)
         {
-            _revealTimer.Stop();
-            displayedTranslation = current.TranslationDisplay;
-        }
-        else
-        {
-            displayedTranslation = PrepareReveal(current);
+            for (var n = maxOriginalCount; n >= 1; n--)
+            {
+                var start = _currentLines.Count - n;
+                if (!FitsOneLine(BuildOriginalText(start, n), OriginalText, width)) continue;
+                originalTake = n;
+                break;
+            }
         }
 
-        var previous = BuildPreviousParagraph(_currentLines.Count - 1);
-        var separator = previous.Length > 0 && displayedTranslation.Length > 0
-            ? ParagraphSeparator(previous[^1], displayedTranslation[0])
-            : "";
-        TranslatedText.Inlines.Clear();
-        if (previous.Length > 0)
-            TranslatedText.Inlines.Add(new Run(previous + separator) { Foreground = _translatedBrush });
-        if (displayedTranslation.Length > 0)
-            TranslatedText.Inlines.Add(new Run(displayedTranslation) { Foreground = _currentTranslatedBrush });
-        ErrorText.Text = current.Stage == CaptionStage.Failed ? "字幕翻译没有成功，详情见语译主窗口。" : "";
+        var first = _currentLines.Count - originalTake;
+        OriginalText.Text = BuildOriginalText(first, originalTake);
+        OriginalText.Visibility = _showOriginal ? Visibility.Visible : Visibility.Collapsed;
+        BuildTranslationInlines(width);
+        ErrorText.Text = current.Stage switch
+        {
+            CaptionStage.Failed => "字幕翻译没有成功，详情见语译主窗口。",
+            CaptionStage.Skipped => "这一句翻译积压，已跳过。",
+            _ => "",
+        };
         if (!IsVisible) Show();
         UpdateLayout();
         if (!_dragging) Reposition();
     }
 
-    private string BuildPreviousParagraph(int previousCount)
+    private string BuildOriginalText(int start, int count)
     {
         var builder = new StringBuilder();
-        for (var i = 0; i < previousCount && i < _currentLines.Count - 1; i++)
+        for (var i = start; i < _currentLines.Count && i < start + count; i++)
         {
-            if (_currentLines[i].Stage == CaptionStage.Failed) continue;
-            var text = _currentLines[i].TranslationDisplay.Trim();
+            var text = (_currentLines[i].Original ?? "").Trim();
             if (text.Length == 0) continue;
             if (builder.Length > 0) builder.Append(ParagraphSeparator(builder[^1], text[0]));
             builder.Append(text);
         }
 
         return builder.ToString();
+    }
+
+    private readonly record struct TranslationRun(string Text, Brush Brush, bool IsSeparator);
+
+    private void BuildTranslationInlines(double width)
+    {
+        TranslatedText.Inlines.Clear();
+        var runs = new List<TranslationRun>();
+        var lastCharacter = '\0';
+        var hasContent = false;
+        for (var i = 0; i < _currentLines.Count; i++)
+        {
+            var text = TickerTranslation(_currentLines[i]);
+            if (text.Length == 0) continue;
+            if (hasContent)
+            {
+                runs.Add(new TranslationRun(ParagraphSeparator(lastCharacter, text[0]), _translatedBrush, true));
+            }
+            runs.Add(new TranslationRun(
+                text,
+                i == _currentLines.Count - 1 ? _currentTranslatedBrush : _translatedBrush,
+                false));
+            lastCharacter = text[^1];
+            hasContent = true;
+        }
+
+        if (runs.Count == 0) return;
+        var full = string.Concat(runs.Select(x => x.Text));
+        var latestText = "";
+        for (var i = runs.Count - 1; i >= 0; i--)
+        {
+            if (runs[i].IsSeparator) continue;
+            latestText = runs[i].Text;
+            break;
+        }
+
+        var maxDrop = Math.Max(0, full.Length - latestText.Length);
+        var drop = 0;
+        if (!FitsOneLine(full, TranslatedText, width))
+        {
+            var low = 0;
+            var high = maxDrop;
+            while (low < high)
+            {
+                var mid = low + (high - low) / 2;
+                if (FitsOneLine(full[mid..], TranslatedText, width)) high = mid;
+                else low = mid + 1;
+            }
+            drop = low;
+            while (drop < maxDrop && full[drop] is ' ' or '\u3000') drop++;
+        }
+
+        var skip = drop;
+        foreach (var run in runs)
+        {
+            if (skip >= run.Text.Length)
+            {
+                skip -= run.Text.Length;
+                continue;
+            }
+            var text = skip > 0 ? run.Text[skip..] : run.Text;
+            skip = 0;
+            if (text.Length == 0) continue;
+            TranslatedText.Inlines.Add(new Run(text) { Foreground = run.Brush });
+        }
+    }
+
+    private static string TickerTranslation(CaptionEntry entry)
+    {
+        if (entry.Stage is CaptionStage.Failed or CaptionStage.Skipped) return "";
+        return (entry.TranslationDisplay ?? "").Trim();
     }
 
     private static string ParagraphSeparator(char previousLast, char nextFirst)
@@ -240,58 +308,19 @@ public partial class OverlayWindow : Window
     private static bool IsCjk(char c) =>
         (c >= '\u2E80' && c <= '\u9FFF') || (c >= '\uF900' && c <= '\uFAFF') || (c >= '\uFF00' && c <= '\uFFEF');
 
-    /// <summary>
-    /// The original gets at most two lines. Once it grows beyond that, drop old leading
-    /// words so the newest part of the sentence stays visible.
-    /// </summary>
-    private string FitOriginalToTwoLines(string? original)
-    {
-        var text = (original ?? "").Trim();
-        if (text.Length == 0) return "";
-        var width = Math.Max(80, Width - 62);
-        if (_fittedOriginalSource == text && Math.Abs(_fittedOriginalWidth - width) < 0.1) return _fittedOriginal;
-        _fittedOriginalSource = text;
-        _fittedOriginalWidth = width;
-        if (OriginalFitsTwoLines(text, width))
-        {
-            _fittedOriginal = text;
-            return text;
-        }
-
-        for (var i = 1; i < text.Length; i++)
-        {
-            if (!char.IsWhiteSpace(text[i - 1])) continue;
-            var candidate = text[i..].TrimStart();
-            if (!OriginalFitsTwoLines(candidate, width)) continue;
-            _fittedOriginal = candidate;
-            return candidate;
-        }
-
-        for (var i = 1; i < text.Length; i++)
-        {
-            var candidate = text[i..];
-            if (!OriginalFitsTwoLines(candidate, width)) continue;
-            _fittedOriginal = candidate;
-            return candidate;
-        }
-
-        _fittedOriginal = text[^1..];
-        return _fittedOriginal;
-    }
-
-    private bool OriginalFitsTwoLines(string text, double width)
+    private bool FitsOneLine(string text, TextBlock block, double width)
     {
         if (text.Length == 0) return true;
         try
         {
-            var typeface = new Typeface(OriginalText.FontFamily, OriginalText.FontStyle, OriginalText.FontWeight, OriginalText.FontStretch);
+            var typeface = new Typeface(block.FontFamily, block.FontStyle, block.FontWeight, block.FontStretch);
             var formatted = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface,
-                OriginalText.FontSize, Brushes.Black, VisualTreeHelper.GetDpi(this).PixelsPerDip)
+                block.FontSize, Brushes.Black, VisualTreeHelper.GetDpi(this).PixelsPerDip)
             {
                 MaxTextWidth = Math.Max(80, width),
-                LineHeight = OriginalText.LineHeight,
+                LineHeight = block.LineHeight,
             };
-            return formatted.Height <= OriginalText.LineHeight * 2 + 1.0;
+            return formatted.Height <= block.LineHeight + 1.0;
         }
         catch
         {
@@ -299,68 +328,10 @@ public partial class OverlayWindow : Window
         }
     }
 
-    private string PrepareReveal(CaptionEntry current)
-    {
-        if (current.Stage != CaptionStage.Completed)
-        {
-            _revealTimer.Stop();
-            return current.TranslationDisplay;
-        }
-
-        var full = current.Translation ?? "";
-        if (_revealEntryId != current.Id)
-        {
-            _revealEntryId = current.Id;
-            _revealFullText = full;
-            _revealCount = 0;
-            _revealStep = Math.Max(1, (int)Math.Ceiling(full.Length / 60.0));
-            if (full.Length > 0) _revealTimer.Start();
-        }
-        else if (!string.Equals(_revealFullText, full, StringComparison.Ordinal))
-        {
-            _revealFullText = full;
-            _revealCount = Math.Min(_revealCount, full.Length);
-        }
-
-        _revealCount = Math.Clamp(_revealCount, 0, _revealFullText.Length);
-        if (_revealCount >= _revealFullText.Length) _revealTimer.Stop();
-        return _revealFullText[.._revealCount];
-    }
-
-    private void AdvanceReveal()
-    {
-        if (_currentLines.Count == 0)
-        {
-            _revealTimer.Stop();
-            return;
-        }
-
-        var current = _currentLines[^1];
-        if (current.Stage != CaptionStage.Completed || current.Id != _revealEntryId)
-        {
-            _revealTimer.Stop();
-            return;
-        }
-
-        if (_revealCount >= _revealFullText.Length)
-        {
-            _revealTimer.Stop();
-            return;
-        }
-
-        _revealCount = Math.Min(_revealFullText.Length, _revealCount + Math.Max(1, _revealStep));
-        RenderCurrentLines();
-        if (_revealCount >= _revealFullText.Length) _revealTimer.Stop();
-    }
-
     /// <summary>The overlay stays visible while listening; this fills the empty state between captions.</summary>
     public void ShowWaiting(string message)
     {
         _currentLines.Clear();
-        _revealTimer.Stop();
-        _revealEntryId = Guid.Empty;
-        _revealFullText = "";
-        _revealCount = 0;
         _waitingMessage = message;
         RenderWaiting();
     }
@@ -387,10 +358,6 @@ public partial class OverlayWindow : Window
     public void ClearAndHide()
     {
         _currentLines.Clear();
-        _revealTimer.Stop();
-        _revealEntryId = Guid.Empty;
-        _revealFullText = "";
-        _revealCount = 0;
         _waitingMessage = null;
         TranslatedText.Inlines.Clear();
         Hide();
@@ -417,7 +384,7 @@ public partial class OverlayWindow : Window
         var workArea = SystemParameters.WorkArea;
         var desiredWidth = Math.Min(Math.Max(Width, 420), Math.Max(420, workArea.Width - 36));
         if (Math.Abs(Width - desiredWidth) > 0.5) Width = desiredWidth;
-        Left = workArea.Left + (workArea.Width - ActualWidth) / 2;
+        Left = workArea.Left + workArea.Width * DefaultCenterRatio - ActualWidth / 2;
         Top = workArea.Bottom - ActualHeight - _bottomOffset;
     }
 

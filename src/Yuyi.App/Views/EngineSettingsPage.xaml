@@ -88,6 +88,33 @@
                                    Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
                     </StackPanel>
 
+                    <StackPanel x:Name="QwenLocalPanel" Visibility="Collapsed" Margin="0,16,0,0">
+                        <TextBlock Text="Qwen3-ASR-GGUF 运行目录" Style="{StaticResource FieldLabelStyle}" />
+                        <Grid Margin="0,5,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="QwenRuntimeBox" TextChanged="QwenField_Changed" />
+                            <Button Grid.Column="1" Content="选择…" Style="{StaticResource SmallButtonStyle}"
+                                    Margin="8,0,0,0" Click="QwenRuntimeBrowseButton_Click" />
+                        </Grid>
+                        <TextBlock Text="包含 python.exe、Lib\site-packages\qwen_asr_gguf、ONNX Runtime 和 llama.cpp 文件的运行目录。" Margin="0,5,0,0"
+                                   Style="{StaticResource CaptionStyle}" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+                        <TextBlock Text="Qwen3-ASR-GGUF 模型文件夹" Style="{StaticResource FieldLabelStyle}" Margin="0,14,0,0" />
+                        <Grid Margin="0,5,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="QwenModelBox" TextChanged="QwenField_Changed" />
+                            <Button Grid.Column="1" Content="选择…" Style="{StaticResource SmallButtonStyle}"
+                                    Margin="8,0,0,0" Click="QwenModelBrowseButton_Click" />
+                        </Grid>
+                        <TextBlock Margin="0,5,0,0" Style="{StaticResource CaptionStyle}" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"
+                                   Text="选择包含编码器 .onnx 文件和 qwen3_asr_llm.q4_k.gguf 的模型文件夹。0.6B 更快，1.7B 更准但更吃资源。" />
+                    </StackPanel>
+
                     <StackPanel x:Name="OnlineFieldsPanel">
                         <StackPanel x:Name="EndpointPanel" Margin="0,18,0,0">
                             <TextBlock Text="接口地址（完整 URL）" Style="{StaticResource FieldLabelStyle}" />

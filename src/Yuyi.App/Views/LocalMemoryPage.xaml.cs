@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using Microsoft.Win32;
 using Yuyi.Core.Memory;
+using Yuyi.Core.Pipeline;
 
 namespace Yuyi.App.Views;
 
@@ -15,7 +16,8 @@ public sealed class MemoryCandidateVm
     public string Source { get; init; } = "";
     public string Translation { get; set; } = "";
     public int Count { get; init; }
-    public string CountText => $"出现 {Count} 次";
+    public string SourceLabel { get; init; } = "";
+    public string CountText => string.IsNullOrWhiteSpace(SourceLabel) ? $"出现 {Count} 次" : $"{SourceLabel} · 出现 {Count} 次";
 }
 
 public sealed class SavedMemoryRowVm
@@ -24,6 +26,12 @@ public sealed class SavedMemoryRowVm
     public string Source => Entry.Source;
     public string Translation => Entry.Translation;
     public string LanguageLabel => $"{Entry.SourceLanguage} → {Entry.TargetLanguage}";
+    public string TypeLabel => Entry.Type switch
+    {
+        RememberedTypes.Correction => "手动纠错",
+        RememberedTypes.Term => "术语",
+        _ => "常用记忆",
+    };
 }
 
 public partial class LocalMemoryPage : UserControl
@@ -53,16 +61,54 @@ public partial class LocalMemoryPage : UserControl
             MemoryEnabledToggle.IsChecked = AppServices.Settings.Subtitle.TranslationMemoryEnabled;
         }
         finally { _loading = false; }
+        if (Pending.Count == 0 && AppServices.Settings.Subtitle.TranslationMemoryEnabled)
+            RefreshPendingFromHistory();
         RefreshUi();
         RefreshSaved();
+    }
+
+    /// <summary>Builds pending candidates from the unified last-session history (all sources).</summary>
+    public static void RefreshPendingFromHistory(IEnumerable<CaptionEntry>? history = null)
+    {
+        if (!AppServices.Settings.Subtitle.TranslationMemoryEnabled)
+        {
+            Pending.Clear();
+            return;
+        }
+        var events = history ?? LanguageHistoryStore.Load();
+        var completed = events
+            .Where(x => x.Stage == CaptionStage.Completed &&
+                        !string.IsNullOrWhiteSpace(x.Original) &&
+                        !string.IsNullOrWhiteSpace(x.Translation) &&
+                        x.MetaOverride?.Contains("本地记忆") != true &&
+                        x.MetaOverride?.Contains("手动纠错") != true)
+            .ToList();
+        var candidates = new List<MemoryCandidateVm>();
+        foreach (var group in completed.GroupBy(x => TranslationMemoryStore.NormalizeSource(x.Original)))
+        {
+            if (string.IsNullOrEmpty(group.Key)) continue;
+            var mostFrequentTranslation = group.GroupBy(x => x.Translation.Trim())
+                .OrderByDescending(x => x.Count())
+                .ThenBy(x => x.Key, StringComparer.Ordinal)
+                .First();
+            var latest = group.OrderByDescending(x => x.Timestamp).First();
+            candidates.Add(new MemoryCandidateVm
+            {
+                Source = latest.Original.Trim(),
+                Translation = mostFrequentTranslation.Key,
+                Count = group.Count(),
+                SourceLabel = string.Join(" / ", group.Select(x => x.SourceLabel).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct()),
+            });
+        }
+        ReplacePending(candidates.OrderByDescending(x => x.Count).ThenBy(x => x.Source).Take(12));
     }
 
     private void RefreshUi()
     {
         var enabled = AppServices.Settings.Subtitle.TranslationMemoryEnabled;
         MemoryEnabledHint.Text = enabled
-            ? "已开启：停止监听后会列出本次翻译记录，等你选择、修改译文并接受；命中已保存的整句时不再调用翻译 API 或本地 Qwen。"
-            : "默认关闭：不收集候选、不弹保存询问、不写入新记忆，也不会用已保存的记忆命中翻译。已有记忆仍保留，重新打开即可使用。";
+            ? "已开启：会列出最近记录中的翻译候选；保存为手动纠错或常用记忆后，相同原文在翻译前直接使用，不再调用翻译引擎。"
+            : "已关闭：不收集候选、不保存手动纠错或记忆；已有条目保留，但翻译时不会使用。";
         PendingCard.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
         PendingEmptyText.Visibility = Pending.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         DiscardPendingButton.IsEnabled = Pending.Count > 0;
@@ -72,12 +118,20 @@ public partial class LocalMemoryPage : UserControl
     {
         var entries = TranslationMemoryStore.Load();
         _saved.Clear();
-        foreach (var entry in entries.OrderBy(x => x.SourceLanguage, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.Source, StringComparer.OrdinalIgnoreCase))
+        foreach (var entry in entries.OrderBy(x => x.Type, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.SourceLanguage, StringComparer.OrdinalIgnoreCase).ThenBy(x => x.Source, StringComparer.OrdinalIgnoreCase))
             _saved.Add(new SavedMemoryRowVm { Entry = entry });
+        var corrections = entries.Count(x => x.Type == RememberedTypes.Correction);
+        var memories = entries.Count(x => x.Type == RememberedTypes.Memory);
+        var terms = entries.Count(x => x.Type == RememberedTypes.Term);
         MemoryCountText.Text = entries.Count == 0
-            ? "还没有已生效的记忆。"
-            : $"已生效 {entries.Count} 条整句翻译；只用于相同语言方向和相同原文的整句匹配。";
+            ? "还没有已保存的记忆。"
+            : $"已保存 {entries.Count} 条：手动纠错 {corrections}、常用记忆 {memories}、术语 {terms}。纠错优先于整句记忆；术语只用于 LLM 翻译提示。";
         SavedExpander.Header = $"查看已保存记忆（{entries.Count}）";
+        var conflicts = TranslationMemoryStore.FindConflicts();
+        ConflictText.Text = conflicts.Count == 0
+            ? ""
+            : "冲突提醒：\n" + string.Join("\n", conflicts.Take(8).Select(x => x.Message)) + (conflicts.Count > 8 ? $"\n另有 {conflicts.Count - 8} 处冲突。" : "");
+        ConflictText.Visibility = conflicts.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void MemoryEnabledToggle_Click(object sender, RoutedEventArgs e)
@@ -88,16 +142,20 @@ public partial class LocalMemoryPage : UserControl
         if (!enabled) Pending.Clear();
         AppServices.Save();
         RefreshUi();
-        MemoryMessage.Text = enabled ? "已开启本地翻译记忆。" : "已关闭本地翻译记忆；已有记忆保留，但暂时不会使用。";
+        MemoryMessage.Text = enabled ? "已开启本地记忆与手动纠错。" : "已关闭本地记忆与手动纠错；已有条目保留，但暂时不会使用。";
         MemoryMessage.Foreground = (Brush)FindResource(enabled ? "SuccessBrush" : "TextSecondaryBrush");
     }
 
-    private void AcceptCandidate_Click(object sender, RoutedEventArgs e)
+    private void SaveCorrection_Click(object sender, RoutedEventArgs e) => AcceptCandidate(sender, RememberedTypes.Correction);
+
+    private void SaveMemory_Click(object sender, RoutedEventArgs e) => AcceptCandidate(sender, RememberedTypes.Memory);
+
+    private void AcceptCandidate(object sender, string type)
     {
         if (sender is not Button { DataContext: MemoryCandidateVm candidate }) return;
         if (!AppServices.Settings.Subtitle.TranslationMemoryEnabled)
         {
-            ShowMessage("请先打开“启用本地翻译记忆”。", true);
+            ShowMessage("请先打开“启用本地记忆与手动纠错”。", true);
             return;
         }
 
@@ -112,26 +170,38 @@ public partial class LocalMemoryPage : UserControl
         var entries = TranslationMemoryStore.Load().ToList();
         var normalized = TranslationMemoryStore.NormalizeSource(candidate.Source);
         var existing = entries.FirstOrDefault(x =>
+            RememberedTypes.Normalize(x.Type) == type &&
             TranslationMemoryStore.NormalizeSource(x.Source).Equals(normalized, StringComparison.Ordinal) &&
             string.Equals(x.SourceLanguage, s.SourceLanguage, StringComparison.OrdinalIgnoreCase) &&
             string.Equals(x.TargetLanguage, s.TargetLanguage, StringComparison.OrdinalIgnoreCase));
-        if (existing is not null)
+        if (existing is not null) entries.Remove(existing);
+
+        var conflicts = entries.Where(x =>
+            TranslationMemoryStore.NormalizeSource(x.Source).Equals(normalized, StringComparison.Ordinal) &&
+            string.Equals(x.SourceLanguage, s.SourceLanguage, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(x.TargetLanguage, s.TargetLanguage, StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(x.Translation, translation, StringComparison.Ordinal)).ToList();
+        if (conflicts.Count > 0)
         {
-            existing.Source = candidate.Source.Trim();
-            existing.Translation = translation;
-            existing.SourceLanguage = s.SourceLanguage;
-            existing.TargetLanguage = s.TargetLanguage;
+            var detail = string.Join("\n", conflicts.Take(6).Select(x =>
+                $"{(x.Type == RememberedTypes.Correction ? "纠错" : x.Type == RememberedTypes.Term ? "术语" : "记忆")}：{x.Translation}"));
+            var answer = MessageBox.Show(
+                $"《{candidate.Source.Trim()}》有冲突翻译内容\n\n{detail}\n\n仍然保存这条{(type == RememberedTypes.Correction ? "手动纠错" : "常用记忆")}吗？",
+                "本地记忆冲突", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (answer != MessageBoxResult.Yes) return;
         }
-        else
+
+        var now = DateTimeOffset.Now;
+        entries.Add(new TranslationMemoryEntry
         {
-            entries.Add(new TranslationMemoryEntry
-            {
-                Source = candidate.Source.Trim(),
-                Translation = translation,
-                SourceLanguage = s.SourceLanguage,
-                TargetLanguage = s.TargetLanguage,
-            });
-        }
+            Type = type,
+            Source = candidate.Source.Trim(),
+            Translation = translation,
+            SourceLanguage = s.SourceLanguage,
+            TargetLanguage = s.TargetLanguage,
+            CreatedAt = existing?.CreatedAt ?? now,
+            UpdatedAt = now,
+        });
 
         try
         {
@@ -139,7 +209,9 @@ public partial class LocalMemoryPage : UserControl
             Pending.Remove(candidate);
             RefreshUi();
             RefreshSaved();
-            ShowMessage(existing is null ? "已接受并保存到本地记忆。" : "已更新这条本地记忆。", false);
+            ShowMessage(type == RememberedTypes.Correction
+                ? "已保存为手动纠错；以后相同原文会直接使用这条译文。"
+                : "已记住为常用翻译记忆。", false);
         }
         catch (Exception ex)
         {
@@ -166,10 +238,12 @@ public partial class LocalMemoryPage : UserControl
     {
         if (sender is not Button { DataContext: SavedMemoryRowVm row }) return;
         var entries = TranslationMemoryStore.Load().ToList();
-        var match = entries.FirstOrDefault(x =>
-            string.Equals(TranslationMemoryStore.NormalizeSource(x.Source), TranslationMemoryStore.NormalizeSource(row.Source), StringComparison.Ordinal) &&
-            string.Equals(x.SourceLanguage, row.Entry.SourceLanguage, StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(x.TargetLanguage, row.Entry.TargetLanguage, StringComparison.OrdinalIgnoreCase));
+        var match = entries.FirstOrDefault(x => string.Equals(x.Id, row.Entry.Id, StringComparison.Ordinal))
+                    ?? entries.FirstOrDefault(x =>
+                        string.Equals(TranslationMemoryStore.NormalizeSource(x.Source), TranslationMemoryStore.NormalizeSource(row.Source), StringComparison.Ordinal) &&
+                        string.Equals(RememberedTypes.Normalize(x.Type), RememberedTypes.Normalize(row.Entry.Type), StringComparison.Ordinal) &&
+                        string.Equals(x.SourceLanguage, row.Entry.SourceLanguage, StringComparison.OrdinalIgnoreCase) &&
+                        string.Equals(x.TargetLanguage, row.Entry.TargetLanguage, StringComparison.OrdinalIgnoreCase));
         if (match is null) return;
         entries.Remove(match);
         try
@@ -251,7 +325,8 @@ public partial class LocalMemoryPage : UserControl
                 {
                     var source = entry.Source.Replace("\r", " ").Replace("\n", " ");
                     var translation = entry.Translation.Replace("\r", " ").Replace("\n", " ");
-                    sb.AppendLine($"- {source} → {translation}");
+                    var type = entry.Type == RememberedTypes.Correction ? "手动纠错" : entry.Type == RememberedTypes.Term ? "术语" : "常用记忆";
+                    sb.AppendLine($"- [{type}] {source} → {translation}");
                 }
             }
             File.WriteAllText(dialog.FileName, sb.ToString(), new UTF8Encoding(false));
@@ -286,6 +361,7 @@ public partial class LocalMemoryPage : UserControl
         foreach (var incoming in imported)
         {
             var existing = local.FirstOrDefault(x =>
+                string.Equals(RememberedTypes.Normalize(x.Type), RememberedTypes.Normalize(incoming.Type), StringComparison.Ordinal) &&
                 string.Equals(TranslationMemoryStore.NormalizeSource(x.Source), TranslationMemoryStore.NormalizeSource(incoming.Source), StringComparison.Ordinal) &&
                 string.Equals(x.SourceLanguage, incoming.SourceLanguage, StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(x.TargetLanguage, incoming.TargetLanguage, StringComparison.OrdinalIgnoreCase));
@@ -315,6 +391,7 @@ public partial class LocalMemoryPage : UserControl
         foreach (var incoming in imported)
         {
             var existing = local.FirstOrDefault(x =>
+                string.Equals(RememberedTypes.Normalize(x.Type), RememberedTypes.Normalize(incoming.Type), StringComparison.Ordinal) &&
                 string.Equals(TranslationMemoryStore.NormalizeSource(x.Source), TranslationMemoryStore.NormalizeSource(incoming.Source), StringComparison.Ordinal) &&
                 string.Equals(x.SourceLanguage, incoming.SourceLanguage, StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(x.TargetLanguage, incoming.TargetLanguage, StringComparison.OrdinalIgnoreCase));

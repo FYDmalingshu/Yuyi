@@ -14,7 +14,7 @@
                     <TextBlock Margin="0,7,0,0" Style="{StaticResource CaptionStyle}" MaxWidth="690" HorizontalAlignment="Left"
                                Text="语音转译模块自己使用这里的识别、翻译和密钥，与语译的字幕配置互不影响。保存后，下一句喊话就会使用新配置。" />
                 </StackPanel>
-            <Button Grid.Column="1" Content="从语译导入 API 引擎和密钥" Style="{StaticResource SecondaryButtonStyle}"
+            <Button Grid.Column="1" Content="从语译导入引擎、密钥和模型路径" Style="{StaticResource SecondaryButtonStyle}"
                         VerticalAlignment="Top" Click="ImportButton_Click" />
             </Grid>
 
@@ -55,6 +55,32 @@
                                   SelectionChanged="SttLocalModelCombo_SelectionChanged" />
                         <TextBlock x:Name="SttLocalModelHint" Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
                                    Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <StackPanel x:Name="SttQwenPanel" Visibility="Collapsed" Margin="0,14,0,0">
+                        <TextBlock Text="Qwen3-ASR-GGUF 运行目录" Style="{StaticResource FieldLabelStyle}" />
+                        <Grid Margin="0,5,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="SttQwenRuntimeBox" TextChanged="SttField_Changed" />
+                            <Button Grid.Column="1" Content="选择…" Style="{StaticResource SmallButtonStyle}"
+                                    Margin="8,0,0,0" Click="SttQwenRuntimeBrowseButton_Click" />
+                        </Grid>
+                        <TextBlock Text="包含 python.exe 和 Lib\site-packages\qwen_asr_gguf 的运行目录。" Margin="0,5,0,0"
+                                   Style="{StaticResource CaptionStyle}" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
+                        <TextBlock Text="Qwen3-ASR-GGUF 模型文件夹" Style="{StaticResource FieldLabelStyle}" Margin="0,14,0,0" />
+                        <Grid Margin="0,5,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="SttQwenModelBox" TextChanged="SttField_Changed" />
+                            <Button Grid.Column="1" Content="选择…" Style="{StaticResource SmallButtonStyle}"
+                                    Margin="8,0,0,0" Click="SttQwenModelBrowseButton_Click" />
+                        </Grid>
+                        <TextBlock Margin="0,5,0,0" Style="{StaticResource CaptionStyle}" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"
+                                   Text="选择包含编码器 .onnx 文件和 qwen3_asr_llm.q4_k.gguf 的模型文件夹。0.6B 更快，1.7B 更准；和字幕选择同一路径时会共用一份模型。" />
                     </StackPanel>
                     <StackPanel x:Name="SttFieldsPanel">
                         <StackPanel x:Name="SttEndpointPanel" Margin="0,14,0,0">
@@ -172,7 +198,7 @@
                     <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
                                Text="• 在线识别与翻译会按各自服务商计费；离线识别和翻译组件由语译统一管理，在语音转译模块里不会重复下载。" />
                     <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
-                               Text="• “从语译导入”只复制在线识别/翻译的配置和密钥，不改语音转译模块的输入/输出语言、本地 Whisper/翻译模型选择，也不会改变语译的配置。" />
+                               Text="• “从语译导入”会复制在线识别/翻译和 Qwen 的配置、密钥与路径，并切换为语译当前选中的识别/翻译引擎；语音转译自己的输入/输出语言、Whisper 模型和本地翻译模型选择保持不变，也不会改变语译的配置。" />
                 </StackPanel>
             </Border>
         </StackPanel>

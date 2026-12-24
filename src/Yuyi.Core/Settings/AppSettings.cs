@@ -37,17 +37,31 @@ public sealed class EngineConfig
     public string AppId { get; set; } = "";
     public string Model { get; set; } = "";
     public string Voice { get; set; } = "";
+    /// <summary>Speaking-speed multiplier for TTS providers that support it (1.0 = normal).</summary>
+    public double Speed { get; set; } = 1.0;
     public string RequestTemplate { get; set; } = "";
     public string ResponsePath { get; set; } = "";
     public string HeadersJson { get; set; } = "";
+    /// <summary>Optional local Python runtime directory for the experimental Qwen3-ASR engine.</summary>
+    public string RuntimePath { get; set; } = "";
     public string ProxyUrl { get; set; } = "";
 
     public EngineConfig Clone() => (EngineConfig)MemberwiseClone();
 }
 
+public static class SubtitleCaptureModes
+{
+    public const string Window = "window";
+    public const string PlaybackDevice = "playback-device";
+}
+
 public sealed class SubtitleSettings
 {
     public string SelectedSttEngine { get; set; } = "deepseek-asr";
+    /// <summary>"window" uses process loopback; "playback-device" captures one selected playback endpoint.</summary>
+    public string AudioSourceKind { get; set; } = SubtitleCaptureModes.Window;
+    public string CaptureOutputDeviceId { get; set; } = "";
+    public string CaptureOutputDeviceName { get; set; } = "";
     public string SelectedTranslationEngine { get; set; } = "deepseek-chat";
     public Dictionary<string, EngineConfig> SttConfigs { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, EngineConfig> TranslationConfigs { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -56,6 +70,8 @@ public sealed class SubtitleSettings
     public int Sensitivity { get; set; } = 55;
     public int EndSilenceMs { get; set; } = 550;
     public int MaxSegmentSeconds { get; set; } = 12;
+    /// <summary>Shared Silero VAD preset: loose, standard, or strict.</summary>
+    public string VadPreset { get; set; } = "standard";
     public OverlaySettings Overlay { get; set; } = new();
     public bool ContextAwareEnabled { get; set; }
     public int ContextSentenceCount { get; set; } = 3;

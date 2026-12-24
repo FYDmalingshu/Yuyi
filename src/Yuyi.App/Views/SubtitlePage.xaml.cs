@@ -4,11 +4,14 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Yuyi.Core.Audio;
 using Yuyi.Core.Logging;
 using Yuyi.Core.Memory;
 using Yuyi.Core.Models;
 using Yuyi.Core.Pipeline;
 using Yuyi.Core.Providers;
+using Yuyi.Core.Settings;
+using Yuyi.VoiceCore;
 using Drawing = System.Drawing;
 using Forms = System.Windows.Forms;
 
@@ -18,6 +21,7 @@ public partial class SubtitlePage : UserControl
 {
     private readonly ObservableCollection<CaptionEntry> _history = new();
     private readonly ObservableCollection<WindowTarget> _sourceWindows = new();
+    private readonly ObservableCollection<AudioOutputChoice> _playbackDevices = new();
     private readonly DispatcherTimer _processWatchTimer = new() { Interval = TimeSpan.FromMilliseconds(800) };
     private SubtitlePipeline? _pipeline;
     private OverlayWindow? _overlay;
@@ -33,25 +37,45 @@ public partial class SubtitlePage : UserControl
     private string _livePartial = "";
     private bool _sourceRefreshRunning;
     private bool _sourceRefreshRequested;
+    private bool _playbackDeviceRefreshRunning;
+    private bool _playbackDeviceRefreshRequested;
     private bool _sourceLoaded;
     private bool _updatingSourceList;
+    private bool _updatingSourceMode;
+    private bool _updatingPlaybackDevices;
+    private bool _playbackDevicesLoaded;
+    private bool _shutDown;
+    private string _activeHistorySource = CaptionSources.Window;
 
     private static bool IsLiveCaptionsSelected() =>
         AppServices.Settings.Subtitle.SelectedSttEngine.Equals("windows-livecaptions", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsPlaybackDeviceMode() =>
+        !IsLiveCaptionsSelected() &&
+        string.Equals(AppServices.Settings.Subtitle.AudioSourceKind, SubtitleCaptureModes.PlaybackDevice, StringComparison.OrdinalIgnoreCase);
+
+    private static string GetSourceModeFromCombo(ComboBox combo) =>
+        (combo.SelectedItem as ComboBoxItem)?.Tag as string == SubtitleCaptureModes.PlaybackDevice
+            ? SubtitleCaptureModes.PlaybackDevice
+            : SubtitleCaptureModes.Window;
 
     public SubtitlePage()
     {
         InitializeComponent();
         HistoryList.ItemsSource = _history;
         SourceCombo.ItemsSource = _sourceWindows;
+        PlaybackDeviceCombo.ItemsSource = _playbackDevices;
         _processWatchTimer.Tick += ProcessWatchTimer_Tick;
+        LanguageHistoryStore.Changed += OnHistoryStoreChanged;
         Loaded += (_, _) =>
         {
             if (_uiReady) return;
             _uiReady = true;
+            ReloadHistoryFromStore();
             LoadOverlayControlsFromSettings();
             LoadSubtitleEnabledToggle();
             LoadSegmentControlsFromSettings();
+            LoadSourceModeFromSettings();
             RefreshSources();
             UpdateEngineSummary();
             UpdateOverlayVisibility();
@@ -63,7 +87,8 @@ public partial class SubtitlePage : UserControl
     {
         if (!_uiReady) return;
         UpdateEngineSummary();
-        if (_pipeline is null && !_captureBusy && !SourceCombo.IsDropDownOpen) RefreshSources();
+        if (_pipeline is null && !_captureBusy && !SourceCombo.IsDropDownOpen && !PlaybackDeviceCombo.IsDropDownOpen) RefreshSources();
+        UpdateSourceModeUi();
         UpdateSourceHelp();
         UpdateControlStates();
         UpdateOverlayVisibility();
@@ -73,7 +98,15 @@ public partial class SubtitlePage : UserControl
     {
         if (!_uiReady) return;
         UpdateEngineSummary();
-        if (_sourceWindows.Count == 0 && _pipeline is null && !_captureBusy) RefreshSources();
+        if (_pipeline is null && !_captureBusy)
+        {
+            if (IsPlaybackDeviceMode())
+            {
+                if (_playbackDevices.Count == 0) RefreshSources();
+            }
+            else if (_sourceWindows.Count == 0) RefreshSources();
+        }
+        UpdateSourceModeUi();
         UpdateSourceHelp();
         UpdateControlStates();
         UpdateOverlayVisibility();
@@ -108,6 +141,125 @@ public partial class SubtitlePage : UserControl
 
     private void RefreshButton_Click(object sender, RoutedEventArgs e) => RefreshSources();
 
+    private void LoadSourceModeFromSettings()
+    {
+        if (!_uiReady) return;
+        _updatingSourceMode = true;
+        try
+        {
+            var mode = AppServices.Settings.Subtitle.AudioSourceKind;
+            var item = SourceModeCombo.Items.OfType<ComboBoxItem>()
+                .FirstOrDefault(x => string.Equals(x.Tag as string, mode, StringComparison.OrdinalIgnoreCase))
+                ?? SourceModeCombo.Items.OfType<ComboBoxItem>().FirstOrDefault();
+            SourceModeCombo.SelectedItem = item;
+        }
+        finally
+        {
+            _updatingSourceMode = false;
+        }
+        UpdateSourceModeUi();
+        UpdateControlStates();
+    }
+
+    private void SourceModeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_uiReady || _updatingSourceMode) return;
+        var mode = GetSourceModeFromCombo(SourceModeCombo);
+        var s = AppServices.Settings.Subtitle;
+        if (string.Equals(s.AudioSourceKind, mode, StringComparison.OrdinalIgnoreCase)) return;
+        s.AudioSourceKind = mode;
+        AppServices.Save();
+        UpdateSourceModeUi();
+        UpdateControlStates();
+        RefreshSources();
+    }
+
+    private void UpdateSourceModeUi()
+    {
+        if (!_uiReady) return;
+        var liveCaptions = IsLiveCaptionsSelected();
+        var playbackDevice = IsPlaybackDeviceMode();
+        SourceModeLabel.Visibility = liveCaptions ? Visibility.Collapsed : Visibility.Visible;
+        SourceModeCombo.Visibility = liveCaptions ? Visibility.Collapsed : Visibility.Visible;
+        SourceCombo.Visibility = playbackDevice ? Visibility.Collapsed : Visibility.Visible;
+        PlaybackDevicePanel.Visibility = playbackDevice ? Visibility.Visible : Visibility.Collapsed;
+        RefreshButton.Content = playbackDevice ? "刷新设备" : "刷新窗口";
+    }
+
+    private async Task RefreshPlaybackDevicesAsync()
+    {
+        if (_pipeline is not null || _captureBusy) return;
+        if (_playbackDeviceRefreshRunning)
+        {
+            _playbackDeviceRefreshRequested = true;
+            return;
+        }
+
+        _playbackDeviceRefreshRunning = true;
+        try
+        {
+            do
+            {
+                _playbackDeviceRefreshRequested = false;
+                IReadOnlyList<AudioOutputChoice> devices;
+                try
+                {
+                    devices = await Task.Run(AudioDeviceCatalog.GetOutputs);
+                }
+                catch (Exception ex)
+                {
+                    AppLog.Error("enumerating playback devices failed", ex);
+                    devices = Array.Empty<AudioOutputChoice>();
+                }
+                if (_pipeline is not null || _captureBusy) return;
+                _playbackDevicesLoaded = true;
+                _updatingPlaybackDevices = true;
+                try
+                {
+                    var previousId = AppServices.Settings.Subtitle.CaptureOutputDeviceId;
+                    var previousName = AppServices.Settings.Subtitle.CaptureOutputDeviceName;
+                    _playbackDevices.Clear();
+                    foreach (var device in devices) _playbackDevices.Add(device);
+                    var match = devices.FirstOrDefault(x => string.Equals(x.Id, previousId, StringComparison.OrdinalIgnoreCase))
+                        ?? devices.FirstOrDefault(x => string.Equals(x.Name, previousName, StringComparison.OrdinalIgnoreCase))
+                        ?? devices.FirstOrDefault();
+                    PlaybackDeviceCombo.SelectedItem = match;
+                    if (match is not null &&
+                        (!string.Equals(AppServices.Settings.Subtitle.CaptureOutputDeviceId, match.Id, StringComparison.OrdinalIgnoreCase) ||
+                         !string.Equals(AppServices.Settings.Subtitle.CaptureOutputDeviceName, match.Name, StringComparison.Ordinal)))
+                    {
+                        AppServices.Settings.Subtitle.CaptureOutputDeviceId = match.Id;
+                        AppServices.Settings.Subtitle.CaptureOutputDeviceName = match.Name;
+                        AppServices.Save();
+                    }
+                }
+                finally
+                {
+                    _updatingPlaybackDevices = false;
+                }
+                UpdateSourceHelp();
+            }
+            while (_playbackDeviceRefreshRequested && _pipeline is null && !_captureBusy);
+        }
+        finally
+        {
+            _playbackDeviceRefreshRunning = false;
+        }
+    }
+
+    private void PlaybackDeviceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_uiReady || _updatingPlaybackDevices) return;
+        if (PlaybackDeviceCombo.SelectedItem is not AudioOutputChoice choice) return;
+        var s = AppServices.Settings.Subtitle;
+        if (string.Equals(s.CaptureOutputDeviceId, choice.Id, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(s.CaptureOutputDeviceName, choice.Name, StringComparison.Ordinal)) return;
+        s.CaptureOutputDeviceId = choice.Id;
+        s.CaptureOutputDeviceName = choice.Name;
+        AppServices.Save();
+        UpdateSourceHelp();
+    }
+
     private void SourceCombo_DropDownOpened(object sender, EventArgs e) => RefreshSources();
 
     private void SourceCombo_DropDownClosed(object? sender, EventArgs e)
@@ -132,6 +284,14 @@ public partial class SubtitlePage : UserControl
         if (_pipeline is not null || _captureBusy) return;
         if (IsLiveCaptionsSelected())
         {
+            UpdateSourceModeUi();
+            UpdateSourceHelp();
+            return;
+        }
+        if (IsPlaybackDeviceMode())
+        {
+            UpdateSourceModeUi();
+            await RefreshPlaybackDevicesAsync();
             UpdateSourceHelp();
             return;
         }
@@ -217,6 +377,31 @@ public partial class SubtitlePage : UserControl
             return;
         }
 
+        if (IsPlaybackDeviceMode())
+        {
+            if (!_playbackDevicesLoaded && _playbackDevices.Count == 0)
+            {
+                SourceHelp.Text = "正在读取播放设备列表…";
+                SourceHelp.Foreground = (Brush)FindResource("TextMutedBrush");
+            }
+            else if (PlaybackDeviceCombo.SelectedItem is AudioOutputChoice choice)
+            {
+                SourceHelp.Text = $"目标播放设备：{choice.Name}  ·  只采集这个播放设备收到的声音";
+                SourceHelp.Foreground = (Brush)FindResource("TextMutedBrush");
+            }
+            else if (_playbackDevices.Count == 0)
+            {
+                SourceHelp.Text = "没有找到可用的播放设备。请检查 Windows 声音设置后点“刷新设备”。";
+                SourceHelp.Foreground = (Brush)FindResource("WarningBrush");
+            }
+            else
+            {
+                SourceHelp.Text = "请选择一个播放设备。";
+                SourceHelp.Foreground = (Brush)FindResource("TextMutedBrush");
+            }
+            return;
+        }
+
         if (!_sourceLoaded && _sourceWindows.Count == 0)
         {
             SourceHelp.Text = "正在读取窗口列表…";
@@ -246,6 +431,9 @@ public partial class SubtitlePage : UserControl
             var s = AppServices.Settings.Subtitle;
             EndSilenceSlider.Value = Math.Clamp(s.EndSilenceMs, EndSilenceSlider.Minimum, EndSilenceSlider.Maximum);
             MaxSegmentSlider.Value = Math.Clamp(s.MaxSegmentSeconds, MaxSegmentSlider.Minimum, MaxSegmentSlider.Maximum);
+            var vad = VadPresets.Normalize(s.VadPreset);
+            VadPresetCombo.SelectedItem = VadPresetCombo.Items.OfType<ComboBoxItem>()
+                .FirstOrDefault(x => string.Equals(x.Tag as string, vad, StringComparison.OrdinalIgnoreCase));
             EndSilenceValue.Text = $"{(int)Math.Round(EndSilenceSlider.Value)} ms";
             MaxSegmentValue.Text = $"{(int)Math.Round(MaxSegmentSlider.Value)} 秒";
         }
@@ -263,9 +451,28 @@ public partial class SubtitlePage : UserControl
         s.MaxSegmentSeconds = maxSegment;
         EndSilenceValue.Text = $"{silence} ms";
         MaxSegmentValue.Text = $"{maxSegment} 秒";
-        SegmentMessage.Text = "已保存。正在监听时修改，请停止并重新开始监听后生效。";
-        SegmentMessage.Foreground = (Brush)FindResource("AccentBrush");
+        ShowSegmentSavedMessage();
         AppServices.Save();
+    }
+
+    private void VadPresetCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_uiReady || _updatingSegmentControls) return;
+        var value = (VadPresetCombo.SelectedItem as ComboBoxItem)?.Tag as string;
+        var normalized = VadPresets.Normalize(value);
+        var s = AppServices.Settings.Subtitle;
+        if (s.VadPreset == normalized) return;
+        s.VadPreset = normalized;
+        AppServices.Save();
+        ShowSegmentSavedMessage();
+    }
+
+    private void ShowSegmentSavedMessage()
+    {
+        SegmentMessage.Text = _pipeline is not null
+            ? "已保存。正在监听时修改，请停止并重新开始监听后生效。"
+            : "已保存，开始监听后生效。";
+        SegmentMessage.Foreground = (Brush)FindResource("AccentBrush");
     }
 
     private void ResetSegmentDefaults_Click(object sender, RoutedEventArgs e)
@@ -274,9 +481,11 @@ public partial class SubtitlePage : UserControl
         var s = AppServices.Settings.Subtitle;
         s.EndSilenceMs = 550;
         s.MaxSegmentSeconds = 12;
+        s.VadPreset = VadPresets.Standard;
         AppServices.Save();
         LoadSegmentControlsFromSettings();
-        SegmentMessage.Text = "已恢复默认：静音等待 550 毫秒，最长片段 12 秒。";
+        SegmentMessage.Text = "已恢复默认：静音等待 550 毫秒，最长片段 12 秒，人声检测标准。"
+            + (_pipeline is not null ? " 正在监听时修改，请停止并重新开始监听后生效。" : " 开始监听后生效。");
         SegmentMessage.Foreground = (Brush)FindResource("AccentBrush");
     }
 
@@ -297,35 +506,8 @@ public partial class SubtitlePage : UserControl
     private void CollectMemoryCandidates()
     {
         if (!AppServices.Settings.Subtitle.TranslationMemoryEnabled) return;
-        var completed = _history
-            .Where(x => x.Stage == CaptionStage.Completed &&
-                        !string.IsNullOrWhiteSpace(x.Original) &&
-                        !string.IsNullOrWhiteSpace(x.Translation) &&
-                        x.MetaOverride?.Contains("本地记忆") != true)
-            .ToList();
-        if (completed.Count == 0) return;
-
-        var candidates = new List<MemoryCandidateVm>();
-        foreach (var group in completed.GroupBy(x => TranslationMemoryStore.NormalizeSource(x.Original)))
-        {
-            if (string.IsNullOrEmpty(group.Key)) continue;
-            var mostFrequentTranslation = group.GroupBy(x => x.Translation.Trim())
-                .OrderByDescending(x => x.Count())
-                .ThenBy(x => x.Key, StringComparer.Ordinal)
-                .First();
-            var latest = group.OrderByDescending(x => x.Timestamp).First();
-            candidates.Add(new MemoryCandidateVm
-            {
-                Source = latest.Original.Trim(),
-                Translation = mostFrequentTranslation.Key,
-                Count = group.Count(),
-            });
-        }
-
-        // 优先显示本次出现最多的句子，最多列出 12 条；其余历史仍保留在“当前字幕”里。
-        candidates = candidates.OrderByDescending(x => x.Count).ThenBy(x => x.Source).Take(12).ToList();
-        if (candidates.Count == 0) return;
-        LocalMemoryPage.ReplacePending(candidates);
+        LocalMemoryPage.RefreshPendingFromHistory(_history);
+        if (LocalMemoryPage.Pending.Count == 0) return;
         AppServices.RequestMemoryReview();
     }
 
@@ -333,8 +515,16 @@ public partial class SubtitlePage : UserControl
     {
         if (!AppServices.Settings.SubtitleEnabled) return;
         var usingLiveCaptions = IsLiveCaptionsSelected();
+        var usingPlaybackDevice = IsPlaybackDeviceMode();
         var target = SourceCombo.SelectedItem as WindowTarget;
-        if (!usingLiveCaptions && target is null)
+        if (usingPlaybackDevice && string.IsNullOrWhiteSpace(AppServices.Settings.Subtitle.CaptureOutputDeviceId))
+        {
+            PipelineStatusText.Text = "请先选择一个要采集的播放设备。";
+            PipelineStatusText.Foreground = (Brush)FindResource("WarningBrush");
+            PipelineDot.Fill = (Brush)FindResource("WarningBrush");
+            return;
+        }
+        if (!usingLiveCaptions && !usingPlaybackDevice && target is null)
         {
             PipelineStatusText.Text = "请先选择一个正在运行的窗口。";
             PipelineStatusText.Foreground = (Brush)FindResource("WarningBrush");
@@ -356,7 +546,9 @@ public partial class SubtitlePage : UserControl
 
         _captureBusy = true;
         UpdateControlStates();
-        PipelineStatusText.Text = usingLiveCaptions ? "正在连接 Windows 实时字幕…" : "正在准备音频采集…";
+        PipelineStatusText.Text = usingLiveCaptions
+            ? "正在连接 Windows 实时字幕…"
+            : usingPlaybackDevice ? "正在准备播放设备采集…" : "正在准备音频采集…";
         PipelineStatusText.Foreground = (Brush)FindResource("TextSecondaryBrush");
         PipelineDot.Fill = (Brush)FindResource("WarningBrush");
         SubtitlePipeline? pipeline = null;
@@ -367,15 +559,20 @@ public partial class SubtitlePage : UserControl
             pipeline.StatusChanged += OnPipelineStatus;
             pipeline.CaptionChanged += OnCaptionChanged;
             pipeline.PartialCaptionChanged += OnLiveCaptionPartial;
-            await pipeline.StartAsync(usingLiveCaptions ? null : target);
-            _capturingPid = usingLiveCaptions ? 0 : target!.ProcessId;
+            pipeline.BacklogChanged += OnPipelineBacklog;
+            _activeHistorySource = usingLiveCaptions
+                ? CaptionSources.LiveCaptions
+                : usingPlaybackDevice ? CaptionSources.PlaybackDevice : CaptionSources.Window;
+            LanguageHistoryStore.BeginNewSession();
+            await pipeline.StartAsync(usingLiveCaptions || usingPlaybackDevice ? null : target);
+            _capturingPid = usingLiveCaptions || usingPlaybackDevice ? 0 : target!.ProcessId;
             _history.Clear();
             _livePartial = "";
             ResetLatest();
             UpdateHistoryEmptyState();
             ShowOverlayWaiting();
             _captureBusy = false;
-            if (!usingLiveCaptions) _processWatchTimer.Start();
+            if (!usingLiveCaptions && !usingPlaybackDevice) _processWatchTimer.Start();
             UpdateControlStates();
             HeaderStatus.Text = "监听中";
             HeaderDot.Fill = (Brush)FindResource("AccentBrush");
@@ -388,6 +585,7 @@ public partial class SubtitlePage : UserControl
                 pipeline.StatusChanged -= OnPipelineStatus;
                 pipeline.CaptionChanged -= OnCaptionChanged;
                 pipeline.PartialCaptionChanged -= OnLiveCaptionPartial;
+                pipeline.BacklogChanged -= OnPipelineBacklog;
                 try { await pipeline.StopAsync(); } catch { }
                 await pipeline.DisposeAsync();
             }
@@ -395,6 +593,7 @@ public partial class SubtitlePage : UserControl
             _pipeline = null;
             _captureBusy = false;
             _capturingPid = 0;
+            BacklogText.Visibility = Visibility.Collapsed;
             UpdateControlStates();
             ShowIdleStatus("无法开始监听：" + ex.Message, isError: true);
         }
@@ -413,6 +612,7 @@ public partial class SubtitlePage : UserControl
             pipeline.StatusChanged -= OnPipelineStatus;
             pipeline.CaptionChanged -= OnCaptionChanged;
             pipeline.PartialCaptionChanged -= OnLiveCaptionPartial;
+            pipeline.BacklogChanged -= OnPipelineBacklog;
             try { await pipeline.StopAsync(); } catch (Exception ex) { AppLog.Error("stopping subtitle capture failed", ex); }
             await pipeline.DisposeAsync();
         }
@@ -421,6 +621,7 @@ public partial class SubtitlePage : UserControl
         _capturingPid = 0;
         _pipeline = null;
         _livePartial = "";
+        BacklogText.Visibility = Visibility.Collapsed;
         UpdateControlStates();
         ShowIdleStatus(finalMessage ?? "已停止监听", isError: isError);
         UpdateOverlayVisibility();
@@ -430,15 +631,22 @@ public partial class SubtitlePage : UserControl
     {
         var enabled = AppServices.Settings.SubtitleEnabled;
         var usingLiveCaptions = IsLiveCaptionsSelected();
+        var usingPlaybackDevice = IsPlaybackDeviceMode();
         var running = _pipeline is not null;
         CaptureButton.Content = enabled ? (running ? "停止监听" : "开始监听") : "已关闭";
         CaptureButton.Style = (Style)FindResource(running ? "DangerButtonStyle" : "PrimaryButtonStyle");
         CaptureButton.IsEnabled = enabled && !_captureBusy;
-        SourceCombo.IsEnabled = enabled && !usingLiveCaptions && !running && !_captureBusy;
+        SourceModeCombo.IsEnabled = enabled && !usingLiveCaptions && !running && !_captureBusy;
+        SourceCombo.IsEnabled = enabled && !usingLiveCaptions && !usingPlaybackDevice && !running && !_captureBusy;
+        PlaybackDeviceCombo.IsEnabled = enabled && usingPlaybackDevice && !running && !_captureBusy;
         RefreshButton.IsEnabled = enabled && !usingLiveCaptions && !running && !_captureBusy;
-        ShowAllProcessesCheck.IsEnabled = enabled && !usingLiveCaptions && !running && !_captureBusy;
-        ShowAllProcessesCheck.Visibility = usingLiveCaptions ? Visibility.Collapsed : Visibility.Visible;
-        if (_uiReady) UpdateSourceHelp();
+        ShowAllProcessesCheck.IsEnabled = enabled && !usingLiveCaptions && !usingPlaybackDevice && !running && !_captureBusy;
+        ShowAllProcessesCheck.Visibility = usingLiveCaptions || usingPlaybackDevice ? Visibility.Collapsed : Visibility.Visible;
+        if (_uiReady)
+        {
+            UpdateSourceModeUi();
+            UpdateSourceHelp();
+        }
     }
 
     private void LoadSubtitleEnabledToggle()
@@ -543,6 +751,24 @@ public partial class SubtitlePage : UserControl
         HeaderDot.Fill = (Brush)FindResource(status.IsError ? "WarningBrush" : status.Running ? "AccentBrush" : "TextMutedBrush");
     }
 
+    private void OnPipelineBacklog(PipelineBacklog backlog)
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(() => OnPipelineBacklog(backlog)));
+            return;
+        }
+        if (_pipeline is null) return;
+        if (backlog.Pending <= 0)
+        {
+            BacklogText.Visibility = Visibility.Collapsed;
+            BacklogText.Text = "";
+            return;
+        }
+        BacklogText.Text = $"翻译落后约 {Math.Max(0, Math.Ceiling(backlog.LagSeconds)):0} 秒（待处理 {backlog.Pending} 条）";
+        BacklogText.Visibility = Visibility.Visible;
+    }
+
     private void OnCaptionChanged(CaptionEntry entry)
     {
         if (!Dispatcher.CheckAccess())
@@ -574,19 +800,24 @@ public partial class SubtitlePage : UserControl
         }
 
         UpdateHistoryEmptyState();
-        _latest = entry;
-        if (entry.Stage == CaptionStage.Completed) _lastCompleted = entry;
+        if (entry.Stage == CaptionStage.Completed)
+        {
+            _lastCompleted = entry;
+            LanguageHistoryStore.Upsert(entry with { SourceLabel = _activeHistorySource });
+        }
 
-        LatestOriginalText.Text = entry.Original;
+        var current = _history.Count > 0 ? _history[0] : entry;
+        _latest = current;
+        LatestOriginalText.Text = current.Original;
         LatestOriginalText.Visibility = Visibility.Visible;
-        LatestTranslationText.Text = entry.TranslationDisplay;
-        LatestTranslationText.FontWeight = entry.Stage == CaptionStage.Translating ? FontWeights.Normal : FontWeights.SemiBold;
-        LatestTranslationText.Foreground = entry.Stage == CaptionStage.Translating
+        LatestTranslationText.Text = current.TranslationDisplay;
+        LatestTranslationText.FontWeight = current.Stage == CaptionStage.Translating ? FontWeights.Normal : FontWeights.SemiBold;
+        LatestTranslationText.Foreground = current.Stage == CaptionStage.Translating
             ? new SolidColorBrush(Color.FromRgb(168, 192, 226))
             : (Brush)FindResource("TextPrimaryBrush");
-        LatestMeta.Text = entry.MetaLabel;
-        LatestErrorText.Text = entry.Error ?? "";
-        LatestErrorText.Visibility = entry.Stage == CaptionStage.Failed ? Visibility.Visible : Visibility.Collapsed;
+        LatestMeta.Text = current.MetaLabel;
+        LatestErrorText.Text = current.Error ?? "";
+        LatestErrorText.Visibility = current.Stage is CaptionStage.Failed or CaptionStage.Skipped ? Visibility.Visible : Visibility.Collapsed;
 
         if (AppServices.Settings.Subtitle.Overlay.Enabled) ShowOverlay();
         else _overlay?.ClearAndHide();
@@ -693,10 +924,35 @@ public partial class SubtitlePage : UserControl
 
     private void ClearHistoryButton_Click(object sender, RoutedEventArgs e)
     {
+        LanguageHistoryStore.Clear();
         _history.Clear();
         ResetLatest();
         UpdateHistoryEmptyState();
         UpdateOverlayVisibility();
+    }
+
+    private void OnHistoryStoreChanged()
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            Dispatcher.BeginInvoke(new Action(OnHistoryStoreChanged));
+            return;
+        }
+        if (_uiReady && !_shutDown) ReloadHistoryFromStore();
+    }
+
+    private void ReloadHistoryFromStore()
+    {
+        if (_shutDown) return;
+        var stored = LanguageHistoryStore.Load();
+        var transient = _history.Where(x => x.Stage != CaptionStage.Completed && stored.All(s => s.Id != x.Id));
+        var merged = stored.Concat(transient)
+            .OrderByDescending(x => x.Timestamp)
+            .Take(LanguageHistoryStore.MaxEntries)
+            .ToList();
+        _history.Clear();
+        foreach (var entry in merged) _history.Add(entry);
+        UpdateHistoryEmptyState();
     }
 
     private void ProcessWatchTimer_Tick(object? sender, EventArgs e)
@@ -922,8 +1178,10 @@ public partial class SubtitlePage : UserControl
 
     public async Task ShutdownAsync()
     {
+        _shutDown = true;
         _processWatchTimer.Stop();
         AppServices.SettingsSaved -= OnSettingsSaved;
+        LanguageHistoryStore.Changed -= OnHistoryStoreChanged;
         if (_pipeline is not null || _captureBusy)
         {
             if (!_captureBusy)

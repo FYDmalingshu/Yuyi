@@ -14,6 +14,7 @@ public static class VoiceModuleServices
 
     public static void Initialize()
     {
+        if (Store is not null) return;
         AppPaths.EnsureCreated();
         Store = new SettingsStore<VoiceSettings>(AppPaths.VoiceSettingsFile);
         Settings = Store.Load();

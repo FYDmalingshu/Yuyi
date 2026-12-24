@@ -29,6 +29,7 @@ public static class EngineRegistry
     };
 
     private static readonly ConcurrentDictionary<string, LocalWhisperSttProvider> LocalWhisperProviders = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, LocalQwenAsrSttProvider> LocalQwenAsrProviders = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, LocalLlamaTranslationProvider> LocalLlamaProviders = new(StringComparer.OrdinalIgnoreCase);
 
     public static ITranslationProvider CreateTranslation(string engineId, EngineConfig config)
@@ -79,6 +80,17 @@ public static class EngineRegistry
             return LocalWhisperProviders.GetOrAdd(modelPath, path => new LocalWhisperSttProvider(path));
         }
 
+        if (engineId.Equals("local-qwen3-asr", StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrWhiteSpace(config.RuntimePath) || string.IsNullOrWhiteSpace(config.Model))
+            {
+                throw new ProviderException("还没有配置 Qwen3-ASR 运行时和模型文件夹。请到“识别引擎”页填写运行时目录和模型文件夹后再保存。");
+            }
+            var runtimePath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(config.RuntimePath.Trim()));
+            var modelPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(config.Model.Trim()));
+            return LocalQwenAsrProviders.GetOrAdd(runtimePath + "|" + modelPath, _ => new LocalQwenAsrSttProvider(runtimePath, modelPath));
+        }
+
         throw new ProviderException(engineId.StartsWith("local-", StringComparison.OrdinalIgnoreCase)
             ? "这个离线识别引擎尚未安装。请到“离线组件”里安装后再启用。"
             : $"不支持的识别引擎：{engineId}");
@@ -90,14 +102,17 @@ public static class EngineRegistry
     public static void ResetLocalFailures()
     {
         foreach (var provider in LocalWhisperProviders.Values) provider.ResetFailure();
+        foreach (var provider in LocalQwenAsrProviders.Values) provider.ResetFailure();
         foreach (var provider in LocalLlamaProviders.Values) provider.ResetFailure();
     }
 
     public static void ShutdownLocalEngines()
     {
         foreach (var provider in LocalWhisperProviders.Values) provider.Dispose();
+        foreach (var provider in LocalQwenAsrProviders.Values) provider.Dispose();
         foreach (var provider in LocalLlamaProviders.Values) provider.Dispose();
         LocalWhisperProviders.Clear();
+        LocalQwenAsrProviders.Clear();
         LocalLlamaProviders.Clear();
     }
 }

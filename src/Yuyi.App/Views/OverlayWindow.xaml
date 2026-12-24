@@ -45,8 +45,7 @@
                            Foreground="#BDD5F5"
                            TextWrapping="Wrap"
                            LineHeight="29"
-                           TextAlignment="Left"
-                           TextTrimming="CharacterEllipsis" />
+                           TextAlignment="Center" />
                 <TextBlock x:Name="TranslatedText"
                            Margin="0,5,0,0"
                            FontFamily="Microsoft YaHei UI"
@@ -55,7 +54,7 @@
                            Foreground="#FFFFFF"
                            TextWrapping="Wrap"
                            LineHeight="45"
-                           TextAlignment="Left">
+                           TextAlignment="Center">
                     <TextBlock.Effect>
                         <DropShadowEffect Color="Black" BlurRadius="10" ShadowDepth="2" Opacity="0.7" />
                     </TextBlock.Effect>
@@ -66,7 +65,7 @@
                            FontSize="13"
                            Foreground="#FFB3BD"
                            TextWrapping="Wrap"
-                           TextAlignment="Left" />
+                           TextAlignment="Center" />
             </StackPanel>
         </Grid>
     </Border>

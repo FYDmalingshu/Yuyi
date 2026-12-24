@@ -10,6 +10,8 @@
 | NAudio | Copyright (c) Mark Heath — https://github.com/naudio/NAudio | MIT |
 | System.Security.Cryptography.ProtectedData | Copyright (c) .NET Foundation and Contributors — https://github.com/dotnet/runtime | MIT |
 | System.Speech | Copyright (c) .NET Foundation and Contributors — https://github.com/dotnet/runtime | MIT |
+| Microsoft.ML.OnnxRuntime | Copyright (c) Microsoft Corporation — https://github.com/microsoft/onnxruntime | MIT |
+| Silero VAD (ONNX model) | Copyright (c) Silero Team — https://github.com/snakers4/silero-vad | MIT |
 
 The MIT License (MIT):
 
@@ -34,5 +36,6 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 - Windows 实时字幕是 Windows 11 自带的系统辅助功能。语译只读取其显示的文字，不包含 Windows 的识别模型。
 - VB-CABLE、VoiceMeeter 属于 VB-Audio 的独立软件；语译不捆绑、不静默安装这些驱动。
+- Voicebox（https://github.com/jamiepine/voicebox）是可选的本地 TTS 外部软件：源码 MIT，发布二进制内含 GPL-3.0 组件；其 TTS 声音模型由 Voicebox 自己下载管理。语译只下载官方安装包并调用其本地接口，不会把 Voicebox 本体或模型打进语译发布包。
 - DeepSeek、百度翻译、有道翻译、Google Cloud Translation、OpenAI/OpenRouter、Ollama、DeepL、LibreTranslate、MTranServer 等只通过各自接口或本地服务调用，受各自的服务条款和计费规则约束。本软件不包含它们的账号、密钥或服务端代码。
 - “Google 翻译（免密钥）/ 备用免密钥”使用非官方网页接口，可能被限流或失效，使用时请自行评估风险。

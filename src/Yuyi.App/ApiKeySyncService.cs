@@ -95,7 +95,7 @@ public static class ApiKeySyncService
         }
         foreach (var kv in voice.TtsConfigs)
         {
-            if (kv.Value is null) continue;
+            if (kv.Value is null || kv.Key.Equals("voicebox-tts", StringComparison.OrdinalIgnoreCase)) continue;
             yield return new KeySlot
             {
                 Id = "voice.tts." + kv.Key,

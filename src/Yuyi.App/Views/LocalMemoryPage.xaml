@@ -25,8 +25,10 @@
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
                         <Button Content="拒绝" Style="{StaticResource GhostButtonStyle}" FontSize="11.5" Padding="12,5"
                                 Margin="0,0,7,0" Click="RejectCandidate_Click" />
-                        <Button Content="接受并保存" Style="{StaticResource SecondaryButtonStyle}" FontSize="11.5" Padding="14,5"
-                                Click="AcceptCandidate_Click" />
+                        <Button Content="保存为手动纠错" Style="{StaticResource SecondaryButtonStyle}" FontSize="11.5" Padding="12,5"
+                                Click="SaveCorrection_Click" />
+                        <Button Content="记住常用" Style="{StaticResource SecondaryButtonStyle}" FontSize="11.5" Padding="12,5"
+                                Margin="7,0,0,0" Click="SaveMemory_Click" />
                     </StackPanel>
                 </StackPanel>
             </Border>
@@ -40,7 +42,12 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel>
-                        <TextBlock Text="{Binding Source}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal">
+                            <Border Background="{StaticResource AccentSoftBrush}" CornerRadius="7" Padding="7,1" Margin="0,0,7,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding TypeLabel}" FontSize="10" Foreground="{StaticResource AccentBrush}" />
+                            </Border>
+                            <TextBlock Text="{Binding Source}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        </StackPanel>
                         <TextBlock Text="{Binding Translation}" Margin="0,3,0,0" FontSize="13" FontWeight="SemiBold"
                                    Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding LanguageLabel}" Margin="0,3,0,0" FontSize="10.5"
@@ -57,7 +64,7 @@
         <StackPanel Margin="32,26,32,34">
             <TextBlock Text="本地记忆" FontSize="30" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" />
             <TextBlock Margin="0,7,0,0" Style="{StaticResource CaptionStyle}"
-                       Text="记录本次字幕里出现过的翻译，由你选择并人工修改译文，接受后才保存为本地整句翻译记忆。" />
+                       Text="整理窗口采集、Windows 实时字幕和用户麦克风记录里的翻译：可以修改译文保存为手动纠错，也可以记住为常用句。保存内容只在本机。" />
 
             <Border Style="{StaticResource CardStyle}" Margin="0,20,0,0" Padding="20">
                 <Grid>
@@ -66,7 +73,7 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel>
-                        <TextBlock Text="启用本地翻译记忆" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                        <TextBlock Text="启用本地记忆与手动纠错" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
                         <TextBlock x:Name="MemoryEnabledHint" Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
                                    Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" />
                     </StackPanel>
@@ -83,9 +90,9 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="本次待确认记录" Style="{StaticResource SectionTitleStyle}" />
+                            <TextBlock Text="待确认记录" Style="{StaticResource SectionTitleStyle}" />
                             <TextBlock Margin="0,5,0,0" Style="{StaticResource CaptionStyle}" Foreground="{StaticResource TextMutedBrush}"
-                                       Text="来自本次停止监听前的成功翻译，按原文出现次数排序。只有接受后的译文才会生效；拒绝或关闭不会保存。" />
+                                       Text="来自最近一次记录的窗口采集、Windows 实时字幕和用户麦克风，按原文出现次数排序。修改译文后选择“保存为手动纠错”或“记住常用”；拒绝不会保存。" />
                         </StackPanel>
                         <Button x:Name="DiscardPendingButton" Grid.Column="1" Content="全部拒绝" HorizontalAlignment="Right" Margin="12,0,0,0"
                                 Style="{StaticResource GhostButtonStyle}" FontSize="11.5" Padding="10,5" Click="DiscardPending_Click" />
@@ -111,6 +118,8 @@
                         <Button Grid.Column="1" Content="打开记忆文件夹" HorizontalAlignment="Right" Margin="12,0,0,0" Style="{StaticResource GhostButtonStyle}"
                                 FontSize="11.5" Padding="10,5" Click="OpenMemoryFolder_Click" />
                     </Grid>
+                    <TextBlock x:Name="ConflictText" Visibility="Collapsed" Margin="0,10,0,0" FontSize="11.5"
+                               Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" />
                     <TextBlock x:Name="MemoryMessage" Margin="0,10,0,0" FontSize="11.5" Foreground="{StaticResource TextSecondaryBrush}"
                                TextWrapping="Wrap" />
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
@@ -122,7 +131,7 @@
                         <ItemsControl x:Name="SavedList" ItemTemplate="{StaticResource SavedMemoryTemplate}" Margin="0,6,0,0" />
                     </Expander>
                     <TextBlock Margin="0,8,0,0" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"
-                               Text="只保存你接受的原文→译文；不保存识别错误纠正，不改 Whisper 原文。导出的 JSON 不含 API Key、设置或日志，可直接发给玩同一款游戏的人导入。" />
+                               Text="手动纠错优先于整句记忆；整句命中后不再调用翻译引擎。术语只作为 LLM 的翻译提示，不保证强制替换。导出的 JSON 不含 API Key、设置或日志，可直接发给玩同一款游戏的人导入。" />
                 </StackPanel>
             </Border>
         </StackPanel>

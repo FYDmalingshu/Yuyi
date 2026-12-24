@@ -50,6 +50,17 @@
                     <TextBlock Text="断句与响应速度" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
                     <TextBlock Margin="0,5,0,0" Style="{StaticResource CaptionStyle}" Foreground="{StaticResource TextMutedBrush}"
                                Text="调短会让原文更早出现，但可能把一句话切碎或减少识别上下文。只影响实时字幕，不影响语音转译；正在监听时修改，需要停止后重新开始监听才生效。" />
+                    <StackPanel Margin="0,14,0,0">
+                        <TextBlock Text="人声检测（VAD）" Style="{StaticResource FieldLabelStyle}" />
+                        <ComboBox x:Name="VadPresetCombo" Margin="0,6,0,0" Width="280" HorizontalAlignment="Left"
+                                  SelectionChanged="VadPresetCombo_SelectionChanged">
+                            <ComboBoxItem Tag="loose" Content="宽松（优先保留小声人声）" />
+                            <ComboBoxItem Tag="standard" Content="标准（推荐）" />
+                            <ComboBoxItem Tag="strict" Content="严格（优先过滤音乐/音效）" />
+                        </ComboBox>
+                        <TextBlock Margin="0,5,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"
+                                   Text="所有字幕识别引擎共用。音乐、枪声和环境音不会送去识别；严格档可能漏掉很轻的台词。只影响实时字幕，不影响语音转译和 Windows 实时字幕；正在监听时修改，需要停止后重新开始监听。" />
+                    </StackPanel>
                     <Grid Margin="0,12,0,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -79,7 +90,7 @@
                                        Text="默认 12 秒。仅在连续说话时强制切段；不建议一次调得太短。" />
                         </StackPanel>
                     </Grid>
-                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                         <Button Content="恢复断句默认" Style="{StaticResource SmallButtonStyle}" Click="ResetSegmentDefaults_Click" />
                         <TextBlock x:Name="SegmentMessage" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="11"
                                    Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"
@@ -99,17 +110,29 @@
                         <StackPanel>
                     <TextBlock Text="声源" Style="{StaticResource SectionTitleStyle}" />
                             <TextBlock Margin="0,5,0,0" Style="{StaticResource CaptionStyle}"
-                               Text="选择一个正在运行的窗口。采集范围是该程序及其子进程，Discord、QQ、KOOK 等独立语音软件不在其中。" />
+                               Text="按窗口采集会包含该游戏的全部声音；按播放设备采集只采集所选播放设备收到的声音。Discord、QQ、KOOK 等独立语音软件不在窗口采集中。" />
                         </StackPanel>
                         <Button x:Name="RefreshButton" Grid.Column="1" Content="刷新窗口" Style="{StaticResource SmallButtonStyle}"
                                 Margin="12,2,0,0" VerticalAlignment="Top" Click="RefreshButton_Click" />
                         <Button x:Name="CaptureButton" Grid.Column="2" Content="开始监听" Style="{StaticResource PrimaryButtonStyle}"
                                 Width="146" Margin="10,0,0,0" VerticalAlignment="Top" Click="CaptureButton_Click" />
                     </Grid>
-                    <ComboBox x:Name="SourceCombo" Margin="0,15,0,0" DisplayMemberPath="DisplayLabel"
+                    <TextBlock x:Name="SourceModeLabel" Text="采集方式" Style="{StaticResource FieldLabelStyle}" Margin="0,14,0,0" />
+                    <ComboBox x:Name="SourceModeCombo" Margin="0,6,0,0" SelectionChanged="SourceModeCombo_SelectionChanged">
+                        <ComboBoxItem Tag="window" Content="窗口/进程采集（游戏声音）" />
+                        <ComboBoxItem Tag="playback-device" Content="播放设备采集（队友语音 / 指定设备）" />
+                    </ComboBox>
+                    <ComboBox x:Name="SourceCombo" Margin="0,12,0,0" DisplayMemberPath="DisplayLabel"
                               DropDownOpened="SourceCombo_DropDownOpened"
                               DropDownClosed="SourceCombo_DropDownClosed"
                               SelectionChanged="SourceCombo_SelectionChanged" />
+                    <StackPanel x:Name="PlaybackDevicePanel" Margin="0,12,0,0" Visibility="Collapsed">
+                        <ComboBox x:Name="PlaybackDeviceCombo" DisplayMemberPath="DisplayLabel"
+                                  SelectionChanged="PlaybackDeviceCombo_SelectionChanged" />
+                        <TextBlock Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
+                                   Foreground="{StaticResource TextMutedBrush}"
+                                   Text="只采集所选播放设备收到的声音。请先在游戏或语音软件里把队友语音单独输出到这个设备；其他也输出到该设备的音效会一起被采集。" />
+                    </StackPanel>
                     <CheckBox x:Name="ShowAllProcessesCheck" Margin="0,8,0,0" FontSize="11.5"
                               Foreground="{StaticResource TextSecondaryBrush}"
                               ToolTip="列表只显示顶层窗口。勾选后会额外列出当前 Windows 会话中的其他进程（含无窗口、最小化或 UWP 的后台进程），按 PID 选择。"
@@ -127,6 +150,8 @@
                     </Grid>
                     <TextBlock x:Name="SourceHelp" Margin="0,6,0,0" Style="{StaticResource CaptionStyle}"
                                Foreground="{StaticResource TextMutedBrush}" />
+                    <TextBlock x:Name="BacklogText" Visibility="Collapsed" Margin="0,6,0,0" FontSize="11.5"
+                               Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" />
                     <Border x:Name="ConfigWarning" Visibility="Collapsed" Margin="0,13,0,0" Padding="12,9"
                             Background="{StaticResource WarningSoftBrush}" BorderBrush="#5C4526" BorderThickness="1" CornerRadius="10">
                         <TextBlock x:Name="ConfigWarningText" Foreground="{StaticResource WarningBrush}" FontSize="12" TextWrapping="Wrap" />
@@ -170,12 +195,15 @@
                                     <Border Background="{StaticResource SurfaceRaisedBrush}" CornerRadius="9" Padding="8,2" Margin="10,1,0,0" VerticalAlignment="Center">
                                         <TextBlock x:Name="HistoryCount" Text="0" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" />
                                     </Border>
+                                    <Border Background="{StaticResource AccentSoftBrush}" CornerRadius="9" Padding="8,2" Margin="6,1,0,0" VerticalAlignment="Center">
+                                        <TextBlock Text="只读" FontSize="10.5" Foreground="{StaticResource AccentBrush}" />
+                                    </Border>
                                 </StackPanel>
                                 <Button Content="清空" Style="{StaticResource GhostButtonStyle}" FontSize="12" Padding="10,5"
                                         HorizontalAlignment="Right" Click="ClearHistoryButton_Click" />
                             </Grid>
                             <TextBlock x:Name="EmptyHistory" Margin="22,14,22,22" Style="{StaticResource CaptionStyle}"
-                               Text="还没有字幕记录。开始监听后，当窗口里的语音停顿，这里会出现英文原文和中文翻译。" />
+                               Text="还没有记录。开始监听窗口声音或使用语音转译后，这里会显示识别文字和译文；默认只保留最近一次，最多 40 条。" />
                             <ScrollViewer x:Name="HistoryScroll" MaxHeight="340" Margin="22,13,12,18" VerticalScrollBarVisibility="Auto">
                                 <ItemsControl x:Name="HistoryList">
                                     <ItemsControl.ItemTemplate>
@@ -184,7 +212,12 @@
                                                     CornerRadius="12" Padding="14,11" Margin="0,0,8,9">
                                                 <StackPanel>
                                                     <Grid>
-                                                        <TextBlock Text="{Binding TimeLabel}" FontSize="11" Foreground="{StaticResource TextMutedBrush}" />
+                                                        <StackPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding TimeLabel}" FontSize="11" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" />
+                                                            <Border Background="{StaticResource SurfaceRaisedBrush}" CornerRadius="7" Padding="7,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding SourceLabel}" FontSize="10" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                            </Border>
+                                                        </StackPanel>
                                                         <TextBlock Text="{Binding MetaLabel}" HorizontalAlignment="Right" FontSize="10"
                                                                    Foreground="{StaticResource TextMutedBrush}" />
                                                     </Grid>
@@ -256,14 +289,14 @@
                             <TextBlock Margin="0,5,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"
                                        Text="只影响浮窗顶部“我刚刚说了什么”那一行；“等待说话…”也使用这个字号。" />
                             <Grid Margin="0,14,0,0">
-                                <TextBlock Text="显示上文句数（当前译文另加）" Style="{StaticResource FieldLabelStyle}" />
+                                <TextBlock Text="原文最多显示上文句数（当前句另加）" Style="{StaticResource FieldLabelStyle}" />
                                 <TextBlock x:Name="RecentLinesValue" HorizontalAlignment="Right" Margin="0,0,0,6" FontSize="12"
                                            Foreground="{StaticResource AccentBrush}" />
                             </Grid>
                             <Slider x:Name="RecentLinesSlider" Minimum="1" Maximum="8" TickFrequency="1" IsSnapToTickEnabled="True"
                                     ValueChanged="OverlaySlider_ValueChanged" />
                             <TextBlock Margin="0,5,0,0" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"
-                                       Text="像阅读一段文章那样，把最近 N 句已完成译文直接连成一段（统一使用译文字号/颜色），当前译文接在段落末尾，旧句自然滚出；原文单独显示当前句。" />
+                                       Text="浮窗上行显示原文，按整句进出；下行显示译文，超出宽度时从左侧按字符裁掉。两行文字整体居中在屏幕中间偏右；当前句过长时完整换行，浮窗会临时变高。主窗口的历史记录不受影响。" />
                             <Grid Margin="0,12,0,0">
                                 <TextBlock Text="背景不透明度" Style="{StaticResource FieldLabelStyle}" />
                                 <TextBlock x:Name="OpacityValue" HorizontalAlignment="Right" Margin="0,0,0,6" FontSize="12"

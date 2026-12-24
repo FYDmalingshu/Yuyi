@@ -32,6 +32,23 @@ public interface ITranscriptionProvider
         CancellationToken cancellationToken);
 }
 
+public enum TranscriptionPriority
+{
+    Normal,
+    High,
+}
+
+/// <summary>Optional capability for local engines whose shared service can put a voice request ahead of queued subtitle work.</summary>
+public interface IPrioritizedTranscriptionProvider
+{
+    Task<string> TranscribeAsync(
+        byte[] wavBytes,
+        string language,
+        EngineConfig config,
+        CancellationToken cancellationToken,
+        TranscriptionPriority priority);
+}
+
 public sealed record TranslationContextPair(string Source, string Translation);
 
 /// <summary>Optional LLM capability: use previous translated sentences and a fixed glossary.</summary>

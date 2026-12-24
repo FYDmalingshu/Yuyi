@@ -21,6 +21,7 @@ public partial class VoiceSettingsPage : UserControl
     private bool _dirty;
     private bool _shutDown;
     private CancellationTokenSource? _previewCts;
+    private int _voiceboxRefreshId;
 
     public VoiceSettingsPage(VoiceWorkspace workspace)
     {
@@ -83,6 +84,7 @@ public partial class VoiceSettingsPage : UserControl
         _loadingFields = false;
         _dirty = false;
         UpdateAuditionStatus("", false);
+        if (descriptor.Id == "voicebox-tts") _ = RefreshVoiceboxAsync(descriptor);
     }
 
     private void TtsEngineCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -101,17 +103,22 @@ public partial class VoiceSettingsPage : UserControl
         _dirty = false;
         VoiceModuleServices.Save();
         UpdateAuditionStatus($"已切换到“{next.DisplayName}”。点击“试听当前音色”听当前配置。", false);
+        if (next.Id == "voicebox-tts") _ = RefreshVoiceboxAsync(next);
     }
 
     private void ApplyTtsDescriptor(TtsEngineDescriptor descriptor)
     {
         TtsSummaryText.Text = descriptor.Summary;
         TtsBadgeText.Text = descriptor.Badge;
-        var online = descriptor.Id != "windows-sapi";
-        TtsEndpointPanel.Visibility = online ? Visibility.Visible : Visibility.Collapsed;
-        TtsProxyPanel.Visibility = online ? Visibility.Visible : Visibility.Collapsed;
-        TtsApiKeyPanel.Visibility = online ? Visibility.Visible : Visibility.Collapsed;
+        var needsEndpoint = descriptor.Id != "windows-sapi";
+        var needsKey = descriptor.Id is "deepseek-tts" or "openai-tts";
+        var isVoicebox = descriptor.Id == "voicebox-tts";
+        TtsEndpointPanel.Visibility = needsEndpoint ? Visibility.Visible : Visibility.Collapsed;
+        TtsProxyPanel.Visibility = needsKey ? Visibility.Visible : Visibility.Collapsed;
+        TtsApiKeyPanel.Visibility = needsKey ? Visibility.Visible : Visibility.Collapsed;
         TtsModelPanel.Visibility = descriptor.Id == "openai-tts" ? Visibility.Visible : Visibility.Collapsed;
+        LocalTtsPanel.Visibility = isVoicebox ? Visibility.Visible : Visibility.Collapsed;
+        TtsSpeedPanel.Visibility = isVoicebox ? Visibility.Visible : Visibility.Collapsed;
         TtsApiKeyLabel.Text = descriptor.Id == "deepseek-tts" ? "DeepSeek API Key" : "API Key";
         GetTtsApiKeyButton.Visibility = ApiKeyLinks.UrlFor(descriptor.Id) is null ? Visibility.Collapsed : Visibility.Visible;
         GetTtsApiKeyButton.ToolTip = ApiKeyLinks.TooltipFor(descriptor.Id);
@@ -122,6 +129,10 @@ public partial class VoiceSettingsPage : UserControl
         else if (descriptor.Id == "deepseek-tts")
         {
             VoiceHintText.Text = "DeepSeek 提供两个音色：stella（女声）或 tide（男声）。也可以直接输入其他可用音色名。";
+        }
+        else if (descriptor.Id == "voicebox-tts")
+        {
+            VoiceHintText.Text = "这里读取 Voicebox 中已配置的声音名称。先在 Voicebox 里调好音色和音调，再回来点“刷新音色”。本地服务未启动时可手动填写声音配置名。";
         }
         else
         {
@@ -137,6 +148,8 @@ public partial class VoiceSettingsPage : UserControl
         TtsApiKeyBox.Password = cfg.ApiKey;
         TtsModelBox.Text = cfg.Model;
         TtsProxyBox.Text = cfg.ProxyUrl;
+        TtsSpeedSlider.Value = Math.Clamp(cfg.Speed <= 0 ? 1.0 : cfg.Speed, 0.5, 2.0);
+        TtsSpeedValueText.Text = $"{TtsSpeedSlider.Value:0.00}x";
         if (descriptor.Id == "windows-sapi")
         {
             var voices = TtsEngineRegistry.GetSapiVoices();
@@ -149,13 +162,24 @@ public partial class VoiceSettingsPage : UserControl
 
             VoiceCombo.Visibility = Visibility.Visible;
             VoiceTextBox.Visibility = Visibility.Collapsed;
+            VoiceCombo.IsEditable = false;
             VoiceCombo.ItemsSource = names;
             if (!names.Contains(cfg.Voice) && names.Count > 0) cfg.Voice = names[0];
             VoiceCombo.SelectedItem = cfg.Voice;
         }
+        else if (descriptor.Id == "voicebox-tts")
+        {
+            VoiceCombo.Visibility = Visibility.Visible;
+            VoiceTextBox.Visibility = Visibility.Collapsed;
+            VoiceCombo.IsEditable = true;
+            VoiceCombo.ItemsSource = null;
+            VoiceCombo.Text = cfg.Voice;
+            LocalTtsStatusText.Text = "正在检测 Voicebox 服务…";
+        }
         else
         {
             VoiceCombo.Visibility = Visibility.Collapsed;
+            VoiceCombo.IsEditable = false;
             VoiceTextBox.Visibility = Visibility.Visible;
             VoiceTextBox.Text = cfg.Voice;
         }
@@ -168,14 +192,91 @@ public partial class VoiceSettingsPage : UserControl
         if (descriptor.Id != "windows-sapi")
         {
             cfg.Endpoint = TtsEndpointBox.Text.Trim();
-            cfg.ApiKey = TtsApiKeyBox.Password.Trim();
-            cfg.ProxyUrl = TtsProxyBox.Text.Trim();
+            if (descriptor.Id == "voicebox-tts")
+            {
+                cfg.ApiKey = "";
+                cfg.ProxyUrl = "";
+                cfg.Speed = Math.Clamp(TtsSpeedSlider.Value, 0.25, 4.0);
+                cfg.Voice = string.IsNullOrWhiteSpace(VoiceCombo.Text)
+                    ? ((VoiceCombo.SelectedItem as string) ?? "").Trim()
+                    : VoiceCombo.Text.Trim();
+            }
+            else
+            {
+                cfg.ApiKey = TtsApiKeyBox.Password.Trim();
+                cfg.ProxyUrl = TtsProxyBox.Text.Trim();
+            }
         }
 
         if (descriptor.Id == "openai-tts") cfg.Model = TtsModelBox.Text.Trim();
-        cfg.Voice = descriptor.Id == "windows-sapi"
-            ? (VoiceCombo.SelectedItem as string ?? cfg.Voice)
-            : VoiceTextBox.Text.Trim();
+        if (descriptor.Id == "windows-sapi")
+            cfg.Voice = VoiceCombo.SelectedItem as string ?? cfg.Voice;
+        else if (descriptor.Id != "voicebox-tts")
+            cfg.Voice = VoiceTextBox.Text.Trim();
+    }
+
+    private async Task RefreshVoiceboxAsync(TtsEngineDescriptor descriptor)
+    {
+        var requestId = ++_voiceboxRefreshId;
+        if (descriptor.Id != "voicebox-tts") return;
+        var cfg = VoiceModuleServices.Settings.TtsConfigs[descriptor.Id];
+        var status = await VoiceboxService.CheckAsync(cfg);
+        if (_shutDown || requestId != _voiceboxRefreshId || _currentTts?.Id != descriptor.Id) return;
+        if (!status.Connected)
+        {
+            LocalTtsStatusText.Text = status.Message;
+            VoiceCombo.ItemsSource = null;
+            VoiceCombo.Text = cfg.Voice;
+            return;
+        }
+
+        LocalTtsStatusText.Text = string.IsNullOrWhiteSpace(status.Version)
+            ? status.Message
+            : $"{status.Message} 版本 {status.Version}";
+        try
+        {
+            var voices = await VoiceboxService.GetVoicesAsync(cfg);
+            if (_shutDown || requestId != _voiceboxRefreshId || _currentTts?.Id != descriptor.Id) return;
+            VoiceCombo.ItemsSource = voices;
+            if (string.IsNullOrWhiteSpace(cfg.Voice) && voices.Count > 0)
+            {
+                cfg.Voice = voices[0];
+                VoiceModuleServices.Save();
+            }
+            VoiceCombo.Text = cfg.Voice;
+            LocalTtsStatusText.Text += $" 读取到 {voices.Count} 个声音。";
+        }
+        catch (Exception ex)
+        {
+            if (requestId == _voiceboxRefreshId) LocalTtsStatusText.Text = ex.Message;
+        }
+    }
+
+    private void RefreshLocalTtsButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentTts?.Id != "voicebox-tts") return;
+        CommitTtsFields(_currentTts);
+        VoiceModuleServices.Save();
+        _ = RefreshVoiceboxAsync(_currentTts);
+    }
+
+    private void OpenLocalTtsSettingsButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_currentTts?.Id != "voicebox-tts") return;
+        CommitTtsFields(_currentTts);
+        VoiceModuleServices.Save();
+        var ok = VoiceboxService.TryOpenSettings(VoiceModuleServices.Settings, out var message);
+        UpdateAuditionStatus(message, !ok);
+        if (ok) _ = RefreshVoiceboxAsync(_currentTts);
+    }
+
+    private void TtsSpeedSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        TtsSpeedValueText.Text = $"{Math.Round(TtsSpeedSlider.Value, 2):0.00}x";
+        if (!_uiReady || _loadingFields || _currentTts?.Id != "voicebox-tts") return;
+        var cfg = VoiceModuleServices.Settings.TtsConfigs["voicebox-tts"];
+        cfg.Speed = Math.Clamp(TtsSpeedSlider.Value, 0.25, 4.0);
+        MarkDirty();
     }
 
     private void TtsField_Changed(object sender, TextChangedEventArgs e)

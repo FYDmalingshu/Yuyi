@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Threading;
 using System.Windows.Threading;
+using Yuyi.App.Modules.Voice;
 using Yuyi.Core.Logging;
 using Yuyi.Core.Providers;
 
@@ -34,6 +35,7 @@ public partial class App : Application
         try
         {
             AppServices.Initialize();
+            VoiceModuleServices.Initialize();
             var window = new MainWindow();
             MainWindow = window;
             window.Show();

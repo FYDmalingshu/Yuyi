@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using Yuyi.App.Modules.Voice;
 
 namespace Yuyi.App.Modules.Voice.Views;
 
@@ -61,6 +62,8 @@ public partial class VoiceModuleWorkspace : UserControl
     public void OnDeactivated()
     {
         if (_shutDown) return;
+        // A user can opt into keeping push-to-talk active outside this module and while hidden to tray.
+        if (VoiceModuleServices.Settings.BackgroundHotkey) return;
         _pttPage.SetActive(false);
     }
 

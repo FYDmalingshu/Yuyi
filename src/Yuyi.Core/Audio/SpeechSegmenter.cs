@@ -85,6 +85,7 @@ public sealed class SpeechSegmenter
     {
         var db = AudioMath.RmsDb(frame);
         var threshold = CurrentThreshold();
+        var startThreshold = threshold;
 
         if (!_inSpeech)
         {
@@ -100,7 +101,7 @@ public sealed class SpeechSegmenter
                 return;
             }
 
-            if (db > threshold)
+            if (db > startThreshold)
             {
                 _aboveRun++;
             }

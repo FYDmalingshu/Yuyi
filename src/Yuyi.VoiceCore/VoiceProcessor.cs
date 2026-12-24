@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Yuyi.Core.Memory;
 using Yuyi.Core.Providers;
 
 namespace Yuyi.VoiceCore;
@@ -26,7 +27,9 @@ public static class VoiceProcessor
         VoiceSettings settings,
         IProgress<VoiceStage>? stageProgress,
         CancellationToken cancellationToken,
-        ITextToSpeechProvider? ttsOverride = null)
+        ITextToSpeechProvider? ttsOverride = null,
+        bool useLocalMemory = true,
+        VoiceTurnGuard? turnGuard = null)
     {
         var sttConfig = settings.SttConfigs[settings.SelectedSttEngine];
         var translationConfig = settings.TranslationConfigs[settings.SelectedTranslationEngine];
@@ -38,22 +41,53 @@ public static class VoiceProcessor
 
         stageProgress?.Report(VoiceStage.Recognizing);
         var recognition = Stopwatch.StartNew();
-        var transcript = (await stt.TranscribeAsync(wavBytes, settings.SourceLanguage, sttConfig, cancellationToken).ConfigureAwait(false)).Trim();
+        var transcript = stt is IPrioritizedTranscriptionProvider prioritized
+            ? await prioritized.TranscribeAsync(wavBytes, settings.SourceLanguage, sttConfig, cancellationToken, TranscriptionPriority.High).ConfigureAwait(false)
+            : await stt.TranscribeAsync(wavBytes, settings.SourceLanguage, sttConfig, cancellationToken).ConfigureAwait(false);
+        transcript = transcript.Trim();
         recognition.Stop();
         if (string.IsNullOrWhiteSpace(transcript))
         {
             throw new ProviderException("没有识别到清晰的中文语音，请靠近麦克风再说一次。");
         }
+        if (turnGuard is not null && turnGuard.ShouldSuppress(transcript, settings.SelectedSttEngine, DateTimeOffset.Now))
+        {
+            throw new VoiceTurnSuppressedException(transcript);
+        }
 
         stageProgress?.Report(VoiceStage.Translating);
         var translation = Stopwatch.StartNew();
-        var translated = Prompting.Clean(await translator.TranslateAsync(
-            transcript,
-            settings.SourceLanguage,
-            settings.TargetLanguage,
-            TranslationPurpose.SpokenDialogue,
-            translationConfig,
-            cancellationToken).ConfigureAwait(false));
+        var rememberedTranslation = "";
+        var remembered = useLocalMemory &&
+                         TranslationMemoryStore.TryLookup(transcript, settings.SourceLanguage, settings.TargetLanguage, out rememberedTranslation);
+        string translated;
+        if (remembered)
+        {
+            translated = rememberedTranslation.Trim();
+        }
+        else if (translator is IContextualTranslationProvider contextual)
+        {
+            var glossary = TranslationMemoryStore.GetGlossary(settings.SourceLanguage, settings.TargetLanguage);
+            translated = Prompting.Clean(await contextual.TranslateWithContextAsync(
+                transcript,
+                settings.SourceLanguage,
+                settings.TargetLanguage,
+                TranslationPurpose.SpokenDialogue,
+                translationConfig,
+                null,
+                glossary.Count > 0 ? glossary.ToArray() : null,
+                cancellationToken).ConfigureAwait(false));
+        }
+        else
+        {
+            translated = Prompting.Clean(await translator.TranslateAsync(
+                transcript,
+                settings.SourceLanguage,
+                settings.TargetLanguage,
+                TranslationPurpose.SpokenDialogue,
+                translationConfig,
+                cancellationToken).ConfigureAwait(false));
+        }
         translation.Stop();
         if (string.IsNullOrWhiteSpace(translated))
         {
